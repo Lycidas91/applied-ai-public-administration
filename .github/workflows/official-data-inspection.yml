@@ -21,13 +21,27 @@ jobs:
       - name: Install geospatial dependencies
         run: |
           grep -E '^(numpy|pandas|geopandas|shapely|rasterio|pyogrio|requests|Pillow|PyYAML)==' requirements.txt > /tmp/geo-requirements.txt
-          python -m pip install -r /tmp/geo-requirements.txt
+          python -m pip install -r /tmp/geo-requirements.txt pypdf==5.9.0
       - name: Inspect official resources (no approval or training)
         run: |
           set -o pipefail
           mkdir -p data/raw
           python -m src.generate_dataset --inspect | tee data/raw/source_inspection.json
           python -m zipfile -l data/raw/HWRM_meta.zip
+          python - <<'PY'
+          import io, re, zipfile
+          from pypdf import PdfReader
+          with zipfile.ZipFile("data/raw/HWRM_meta.zip") as archive:
+              for name in archive.namelist():
+                  if "Beschreibung_der_Hochwasserrisiko" not in name:
+                      continue
+                  doc = PdfReader(io.BytesIO(archive.read(name)))
+                  for i, page in enumerate(doc.pages):
+                      content = page.extract_text() or ""
+                      if re.search(r"ueberflutu|überflutungsgrenz|überschwemmungsgrenz|technischen Hochwasserschutz", content, re.I):
+                          print(f"Metadata {name}, page {i+1}:")
+                          print(content[:7000])
+          PY
       - name: Preserve source inspection evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -23,7 +23,7 @@ jobs:
           python -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu
           grep -vE '^(torch|torchvision|jupyterlab)==' requirements.txt > /tmp/ci-requirements.txt
           python -m pip install -r /tmp/ci-requirements.txt
-          python -m pip install nbformat==5.10.4
+          python -m pip install nbformat==5.10.4 nbclient==0.10.2 ipykernel==6.29.5
       - name: Unit tests and notebook structure
         run: |
           python -m compileall -q src tests
@@ -41,6 +41,21 @@ jobs:
           python -m src.robustness --data data/smoke --out results/smoke --limit 3
           test -s results/smoke/seed_42/xai/summary.json
           test -s results/smoke/seed_42/robustness/summary.json
+      - name: Execute both teaching notebooks on the smoke fixture
+        env:
+          OMP_NUM_THREADS: "2"
+          MKL_NUM_THREADS: "2"
+        run: |
+          python - <<'PY'
+          import nbformat
+          from pathlib import Path
+          from nbclient import NotebookClient
+          for path in sorted(Path("notebooks").glob("*.ipynb")):
+              notebook = nbformat.read(path, as_version=4)
+              NotebookClient(notebook, timeout=120, kernel_name="python3",
+                             resources={"metadata": {"path": str(Path.cwd())}}).execute()
+              print(f"Executed {path}")
+          PY
       - name: Retain synthetic software-check artifacts
         if: always()
         uses: actions/upload-artifact@v4

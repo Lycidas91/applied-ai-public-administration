@@ -1,6 +1,6 @@
 # Dataset card
 
-**Status:** official metadata checked; actual archives, polygon schema, WMS capabilities and generated maps must be verified by the source inspection and pilot. No official-data sample or measured dataset statistics are yet included.
+**Status:** official metadata, source archive polygon schema and WMS capabilities checked; attribute semantics and generated maps require final verification in the pilot. No official-data sample or measured dataset statistics are yet included.
 
 ## Sources
 
@@ -9,7 +9,7 @@
 - Geobasis NRW, Amtliche Basiskarte NW 1:5 000 Farbe: https://data.gov.de/suche/daten/amtliche-basiskarte-nw-1-5-000-farbec7293 ; WMS https://www.wms.nrw.de/geobasis/wms_nw_abk ; WMS license metadata https://www.distributions.informationgrid.eu/trefferanzeige?docuuid=281dec59-e324-4ed7-b9dc-6a38854872ac . DL-DE Zero 2.0.
 - License text: https://www.govdata.de/dl-de/zero-2-0
 
-Metadata reviewed 2026-12-09. Verify the exact selected polygon layer represents the intended inundation footprint, not line-only boundaries, depth, protected areas or a legally designated floodplain. If the archive cannot supply that geometry, stop and identify an appropriate licensed polygon source; do not silently polygonize arbitrary lines. Select the ABK color layer from capabilities and record any source substitutions. Review actual images for coverage and legibility.
+Metadata reviewed 2026-12-09. [Successful source inspection](https://github.com/Lycidas91/applied-ai-public-administration/actions/runs/48208225826) confirmed the shapefile layer `ueberflutungsgrenzen_mittlere_wahrscheinlichkeit` (Polygon, EPSG:25832; fields `ueberflutu`, `szenario`) and ABK color layer `nw_abk_col`. Verify the exact selected polygon layer represents the intended inundation footprint, not line-only boundaries, depth, protected areas or a legally designated floodplain. If the archive cannot supply that geometry, stop and identify an appropriate licensed polygon source; do not silently polygonize arbitrary lines. Select the ABK color layer from capabilities and record any source substitutions. Review actual images for coverage and legibility.
 
 ## Composition
 

@@ -22,7 +22,7 @@ sources:
   flood_url: https://www.opengeodata.nrw.de/produkte/umwelt_klima/wasser/hochwasser/hwrm/HQ100-Ueberschwemmungsgrenzen_EPSG25832_Shape.zip
   metadata_url: https://www.opengeodata.nrw.de/produkte/umwelt_klima/wasser/hochwasser/hwrm/HWRM_meta.zip
   wms_url: https://www.wms.nrw.de/geobasis/wms_nw_abk
-  wms_layer: null
+  wms_layer: nw_abk_col
 model:
   architecture: resnet18
   pretrained: true

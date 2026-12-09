@@ -141,7 +141,20 @@ def prepare_sources(cfg: dict, cache: Path, flood_path: Path | None, layer: str 
             schemas.append({"path": str(path), "layer": str(name), "geometry_type": str(geometry_type),
                             "fields": [str(field) for field in info["fields"]], "crs": str(info["crs"])})
     if inspect:
+        # Attribute codes may distinguish protected and unprotected inundation.
+        # Report actual values; no field selection is silently assumed.
+        for schema in schemas:
+            if "Polygon" in schema["geometry_type"]:
+                attributes = pyogrio.read_dataframe(schema["path"], layer=schema["layer"],
+                                                    read_geometry=False)
+                schema["attribute_counts"] = {
+                    field: {str(value): int(count) for value, count in
+                            attributes[field].value_counts(dropna=False).head(30).items()}
+                    for field in attributes.columns
+                }
         return {"metadata_archive": str(metadata), "archive": str(source),
+                "archive_sha256": sha256(source), "metadata_sha256": sha256(metadata),
+                "capabilities_sha256": sha256(cap_file),
                 "vector_layers": schemas, "wms_layers": layers}
     choices = [item for item in schemas if "Polygon" in item["geometry_type"]]
     if layer:
