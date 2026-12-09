@@ -18,7 +18,7 @@ from torch import nn
 from torchvision.models import resnet18, ResNet18_Weights
 
 from .common import ROOT, load_config, seed_everything, sha256, write_json
-from .dataset import loader
+from .dataset import loader, verify_dataset
 
 
 def build_model(pretrained: bool = False) -> nn.Module:
@@ -139,6 +139,7 @@ def main():
     parser.add_argument("--device", default="auto")
     args = parser.parse_args()
     cfg = load_config(args.config)
+    verify_dataset(args.data)
     provenance = json.loads((args.data / "provenance.json").read_text(encoding="utf-8"))
     synthetic = provenance["source_mode"] != "official"
     if synthetic != args.smoke or (not synthetic and provenance["pilot"]):

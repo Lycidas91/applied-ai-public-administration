@@ -1,6 +1,7 @@
 """Retrieve and inspect official inputs; never guess the thematic layer."""
 from __future__ import annotations
 
+import hashlib
 import io
 import xml.etree.ElementTree as ET
 import zipfile
@@ -91,7 +92,13 @@ def select_color_layer(layers: list[dict], requested: str | None) -> str:
 
 
 def fetch_basemap(client: requests.Session, url: str, layer: str, bbox: tuple,
-                  size: int, crs: str) -> Image.Image:
+                  size: int, crs: str, cache: Path | None = None) -> Image.Image:
+    # Preserve the exact WMS tile snapshot for deterministic re-rendering.
+    key = hashlib.sha256(repr((url, layer, bbox, size, crs)).encode()).hexdigest()
+    cached = cache / f"{key}.png" if cache is not None else None
+    if cached is not None and cached.exists():
+        with Image.open(cached) as image:
+            return image.convert("RGB")
     response = client.get(url, params={"SERVICE": "WMS", "VERSION": "1.1.1",
                                       "REQUEST": "GetMap", "LAYERS": layer, "STYLES": "",
                                       "SRS": crs, "BBOX": ",".join(map(str, bbox)),
@@ -103,6 +110,9 @@ def fetch_basemap(client: requests.Session, url: str, layer: str, bbox: tuple,
         raise ValueError("Unexpected WMS tile size")
     if np.asarray(image).std() < 2:
         raise ValueError("Blank or nearly uniform WMS tile")
+    if cached is not None:
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        image.save(cached)
     return image
 
 
@@ -127,7 +137,9 @@ def prepare_sources(cfg: dict, cache: Path, flood_path: Path | None, layer: str 
     schemas = []
     for path in candidates:
         for name, geometry_type in pyogrio.list_layers(path):
-            schemas.append({"path": str(path), "layer": str(name), "geometry_type": str(geometry_type)})
+            info = pyogrio.read_info(path, layer=str(name))
+            schemas.append({"path": str(path), "layer": str(name), "geometry_type": str(geometry_type),
+                            "fields": [str(field) for field in info["fields"]], "crs": str(info["crs"])})
     if inspect:
         return {"metadata_archive": str(metadata), "archive": str(source),
                 "vector_layers": schemas, "wms_layers": layers}

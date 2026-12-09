@@ -188,6 +188,9 @@ def save_tile(out: Path, base_id: str, bbox: tuple, flood, base: Image.Image,
                 "image": image_path, "base": base_path, "flood_mask": flood_path,
                 "proposal_mask": proposal_path, "relevance_mask": relevance_path,
                 "image_sha256": sha256(out / image_path), "base_sha256": sha256(out / base_path),
+                "flood_mask_sha256": sha256(out / flood_path),
+                "proposal_mask_sha256": sha256(out / proposal_path),
+                "relevance_mask_sha256": sha256(out / relevance_path),
             })
     return records
 
@@ -200,7 +203,8 @@ def audit_manifest(frame: pd.DataFrame) -> dict:
         raise ValueError("Base map leakage")
     if main.groupby("spatial_block_id").split.nunique().max() != 1:
         raise ValueError("Spatial block leakage")
-    if not (main.groupby(["base_map_id", "label"]).size().unstack(fill_value=0) == 2).all().all():
+    if set(main.label) != {0, 1, 2} or not (
+            main.groupby(["base_map_id", "label"]).size().unstack(fill_value=0) == 2).all().all():
         raise ValueError("Expected two variants of every class per base map")
     if set(main.split) != {"train", "val", "test"}:
         raise ValueError("Missing split")
@@ -213,12 +217,15 @@ def audit_manifest(frame: pd.DataFrame) -> dict:
         if overlaps.any():
             raise ValueError("Cross-split map overlap")
     counts = main.groupby(["split", "label"]).size()
+    main = main.assign(relative_x=(main.proposal_x-main.xmin)/(main.xmax-main.xmin),
+                       relative_y=(main.proposal_y-main.ymin)/(main.ymax-main.ymin))
     return {"main_samples": int(len(main)), "challenge_samples": int((frame.split == "challenge").sum()),
             "base_maps": int(main.base_map_id.nunique()),
             "blocks_by_split": main.groupby("split").spatial_block_id.nunique().to_dict(),
             "counts": {f"{split}/{LABELS[label]}": int(n) for (split, label), n in counts.items()},
             "means_by_class": main.groupby("label")[["width_m", "height_m", "angle_deg",
-                                                     "flood_fraction", "raster_overlap"]].mean().to_dict(),
+                                                     "flood_fraction", "raster_overlap",
+                                                     "relative_x", "relative_y"]].mean().to_dict(),
             "checks": ["base maps disjoint across splits", "blocks disjoint across splits",
                        "no cross-split tile overlap", "balanced per tile"]}
 
@@ -256,6 +263,8 @@ def generate(args) -> None:
         raise SystemExit("Inspect metadata and confirm exact source semantics with --confirm-source.")
     if not args.synthetic and not args.pilot and not args.approve_pilot:
         raise SystemExit("Review pilot contact sheet and audit before --approve-pilot.")
+    if cfg["samples_per_map"] != 6:
+        raise ValueError("This protocol requires two matched triplets (six samples) per map.")
     if out.exists():
         raise FileExistsError(f"Refusing to overwrite {out}")
     size = 128 if args.synthetic else cfg["image_size"]
@@ -273,7 +282,28 @@ def generate(args) -> None:
         polygons, client, wms_layer, provenance = prepare_sources(
             config["sources"], cache, args.flood, args.flood_layer, args.wms_layer)
         grouped = tile_candidates(polygons, cfg)
-        assignments = assign_blocks(list(grouped), cfg, rng)
+        # Freeze the final block assignment independently of the pilot sampling.
+        final_assignments = assign_blocks(list(grouped), cfg, np.random.default_rng(cfg["seed"]))
+        if args.pilot:
+            # Pilot internal splits contain only future training blocks. No held-out
+            # geographic tile is shown during cartographic tuning and pilot review.
+            assignments = assign_blocks(final_assignments["train"], cfg, np.random.default_rng(cfg["seed"] + 1))
+        else:
+            pilot = json.loads((args.pilot_dir / "provenance.json").read_text(encoding="utf-8"))
+            if not (pilot["pilot"] and pilot["source_mode"] == "official" and pilot["source_confirmed_by_operator"]):
+                raise ValueError("An inspected official pilot is required.")
+            if pilot["config"] != config:
+                raise ValueError("Pilot configuration differs from the frozen protocol; rerun pilot.")
+            for key in ("source_files", "metadata_sha256", "selected_vector_layer", "wms_layer",
+                        "capabilities_sha256"):
+                if pilot[key] != provenance[key]:
+                    raise ValueError(f"Pilot and final sources differ: {key}")
+            if not set(sum(pilot["block_assignment"].values(), [])).issubset(final_assignments["train"]):
+                raise ValueError("Pilot contains blocks outside final training assignment.")
+            if sha256(args.pilot_dir / "manifest.csv") != pilot["manifest_sha256"]:
+                raise ValueError("Pilot manifest checksum mismatch")
+            assignments = final_assignments
+        provenance["final_block_assignment"] = final_assignments
     for folder in ("base", "images", "flood", "proposal", "relevance"):
         (out / folder).mkdir(parents=True, exist_ok=True)
     records, accepted = [], Counter()
@@ -303,12 +333,23 @@ def generate(args) -> None:
                 triplets = [matched_triplet(flood, bbox, size, cfg, rng) for _ in range(2)]
                 if any(triplet is None for triplet in triplets):
                     continue
+                # Reject pixel-ambiguous candidates rather than abort the entire run.
+                fm = raster_mask(flood, bbox, size)
+                valid = True
+                for triplet in triplets:
+                    for proposal, label, *_ in triplet:
+                        pm = raster_mask(proposal, bbox, size)
+                        ratio = float((pm & fm).sum() / max(1, pm.sum()))
+                        valid &= bool(pm.any() and ((label == 0 and ratio == 0) or
+                                      (label == 1 and 0 < ratio < 1) or (label == 2 and ratio == 1)))
+                if not valid:
+                    continue
                 # Randomize order within each triplet so the filename cannot reveal class.
                 for triplet in triplets:
                     rng.shuffle(triplet)
                 if not args.synthetic:
                     base = fetch_basemap(client, config["sources"]["wms_url"], wms_layer,
-                                         bbox, size, cfg["crs"])
+                                         bbox, size, cfg["crs"], cache / "tiles")
                 challenge = challenge_cases(flood, bbox, cfg, rng, cfg["challenge_per_map"]) if split == "test" else []
                 base_id = f"map_{len({row['base_map_id'] for row in records}):05}"
                 records.extend(save_tile(out, base_id, bbox, flood, base, triplets, challenge,
@@ -342,6 +383,7 @@ def main():
     parser.add_argument("--confirm-source", action="store_true")
     parser.add_argument("--pilot", action="store_true")
     parser.add_argument("--approve-pilot", action="store_true")
+    parser.add_argument("--pilot-dir", type=Path, default=ROOT / "data/pilot")
     parser.add_argument("--synthetic", action="store_true")
     args = parser.parse_args()
     generate(args)

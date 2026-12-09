@@ -25,6 +25,16 @@ def load_manifest(root: Path) -> pd.DataFrame:
     return pd.read_csv(manifest)
 
 
+def verify_dataset(root: Path) -> None:
+    """Check all immutable image and mask references before a measured run."""
+    frame = load_manifest(root)
+    for field in ("image", "base", "flood_mask", "proposal_mask", "relevance_mask"):
+        entries = frame[[field, f"{field}_sha256"]].drop_duplicates()
+        for filename, expected in entries.itertuples(index=False, name=None):
+            if sha256(root / filename) != expected:
+                raise ValueError(f"Dataset file checksum mismatch: {filename}")
+
+
 def read_image(path: Path) -> Image.Image:
     with Image.open(path) as image:
         return image.convert("RGB")

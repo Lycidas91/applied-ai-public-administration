@@ -51,7 +51,7 @@ Inspect the downloaded metadata and layer schema, identify the intended **polygo
 python -m src.generate_dataset --confirm-source --pilot --out data/pilot
 ```
 
-Review the pilot contact sheet, source manifest, class balance, spatial split and geometrically unambiguous labels. After documenting that review, generate the full dataset with the same verified source parameters:
+Review the pilot contact sheet, source manifest, class balance, spatial split and geometrically unambiguous labels. The pilot uses only blocks assigned to future training, never final validation or test blocks. After documenting that review, generate the full dataset with the same verified source parameters. The generator verifies the existing pilot manifest and source checksums before proceeding (use `--pilot-dir` if stored elsewhere):
 
 ```bash
 python -m src.generate_dataset --confirm-source --approve-pilot --out data/generated

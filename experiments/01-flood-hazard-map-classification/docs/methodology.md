@@ -14,7 +14,7 @@ Source: official NRW ABK color WMS and HQ100 modeled inundation polygons; separa
 
 Let r = area(proposal ∩ inundation) / area(proposal). Outside: r=0 and no boundary contact; inside: r=1. Partial: 0<r<1; main partial cases 5–95%, and complete/nonoverlap cases have ≥4 m boundary distance. Exclude pixel-ambiguous main cases; collect near-boundary cases separately on held-out tiles when feasible. No label information is embedded in the model input filenames or render styles. Masks and metadata are reference-only.
 
-Assign 20 km spatial blocks before generating images; retain tiles within a 1,024 m internal guard band. All variants of the same tile remain together. Target split 70/15/15 by base map count, not by individual image. Fixed dataset seed 42. A pilot of 30 tiles must be inspected before full generation. Any parameter changes after the pilot are documented before test evaluation. Freeze dataset manifest and configuration before training.
+Assign 20 km spatial blocks before generating images; retain tiles within a 1,024 m internal guard band. All variants of the same tile remain together. Target split 70/15/15 by base map count, not by individual image. Fixed dataset seed 42. A pilot of 30 tiles from final training blocks only must be inspected before full generation. The final geographic assignment is frozen independently of the pilot. Pilot-internal splits are for software and visualization checks, not final evaluation. Any parameter changes after the pilot are documented and require a new pilot before test evaluation. Freeze dataset manifest and configuration before training; verify image and mask hashes before fitting.
 
 ## Model and baselines
 
