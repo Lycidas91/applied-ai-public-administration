@@ -63,7 +63,7 @@ python -m src.robustness
 python -m src.report
 ```
 
-The generator refuses to overwrite an existing dataset. Use a new output directory for another version. Pin the source archive, cached base map tiles, manifest and configuration to reproduce a particular data release. The full pipeline is intended for local GPU execution; CI uses only a small synthetic fixture, no live data or pretrained weights.
+The generator prints source preparation and per-tile geometry/WMS timings, and writes a partial manifest after each accepted tile. An interrupted run is not an approved dataset. Cached source archives and ABK tiles can be reused with a new output directory. The generator refuses to overwrite an existing dataset. Use a new output directory for another version. Pin the source archive, cached base map tiles, manifest and configuration to reproduce a particular data release. The full pipeline is intended for local GPU execution; CI uses only a small synthetic fixture, no live data or pretrained weights.
 
 ## Results
 

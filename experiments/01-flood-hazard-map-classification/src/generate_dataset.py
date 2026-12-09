@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import time
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,7 +14,7 @@ import pandas as pd
 from PIL import Image, ImageDraw, ImageFilter
 from rasterio.features import rasterize
 from rasterio.transform import from_bounds
-from shapely import affinity, union_all
+from shapely import affinity, prepare, union_all, intersection
 from shapely.geometry import Polygon, box
 
 from .common import ROOT, LABELS, load_config, sha256, write_json
@@ -24,16 +25,36 @@ def overlap_ratio(proposal, flood) -> float:
     return float(proposal.intersection(flood).area / proposal.area)
 
 
-def classify(proposal, flood, margin: float, partial_min: float) -> tuple[int, float] | None:
-    """Return unambiguous class; exclude contacts and near-boundary main cases."""
+def classify(proposal, flood, margin: float, partial_min: float,
+             boundary=None) -> tuple[int, float] | None:
+    """Use exact topology first; calculate intersection area only for partial cases."""
+    if flood.covers(proposal):
+        edge = flood.boundary if boundary is None else boundary
+        return (2, 1.0) if proposal.distance(edge) >= margin else None
+    if flood.disjoint(proposal):
+        return (0, 0.0) if proposal.distance(flood) >= margin else None
     ratio = overlap_ratio(proposal, flood)
-    if flood.covers(proposal) and proposal.distance(flood.boundary) >= margin:
-        return 2, ratio
-    if proposal.disjoint(flood) and proposal.distance(flood) >= margin:
-        return 0, ratio
     if partial_min <= ratio <= 1 - partial_min:
         return 1, ratio
     return None
+
+
+def local_inundation(polygons, bbox: tuple, halo_m: float):
+    """Clip to an expanded window BEFORE union, preserving all relevant geometry.
+
+    Proposals are wholly inside the original tile; the halo exceeds the
+    classification clearance margin. Thus clipping cannot change proposal
+    intersection area or the distance test against the inundation boundary.
+    It avoids repeatedly processing huge, remote sections of river polygons.
+    """
+    x0, y0, x1, y1 = bbox
+    window = box(x0-halo_m, y0-halo_m, x1+halo_m, y1+halo_m)
+    indices = polygons.sindex.query(window, predicate="intersects")
+    if len(indices) == 0:
+        return Polygon()
+    clipped = intersection(polygons.geometry.iloc[indices].values, window)
+    flood = union_all(clipped)
+    return flood
 
 
 def raster_mask(geometry, bbox: tuple, size: int) -> np.ndarray:
@@ -99,10 +120,12 @@ def matched_triplet(flood, bbox: tuple, size: int, cfg: dict, rng) -> list | Non
     pad = max(w, h) + 64
     found = {}
     margin = max(cfg["boundary_margin_m"], 2 * (x1 - x0) / size)
+    prepare(flood)
+    boundary = flood.boundary
     for _ in range(500):
         x, y = rng.uniform([x0 + pad, y0 + pad], [x1 - pad, y1 - pad])
         proposal = affinity.translate(shape, x, y)
-        result = classify(proposal, flood, margin, cfg["partial_min"])
+        result = classify(proposal, flood, margin, cfg["partial_min"], boundary)
         if result is None or result[0] in found:
             continue
         label, ratio = result
@@ -116,12 +139,15 @@ def challenge_cases(flood, bbox: tuple, cfg: dict, rng, count: int) -> list:
     """Hold out geometrically partial, near-threshold examples, including raster ambiguities."""
     x0, y0, x1, y1 = bbox
     result = []
+    prepare(flood)
     for _ in range(1200):
         w, h = rng.uniform(cfg["proposal_min_m"], cfg["proposal_max_m"], 2)
         angle = float(rng.uniform(0, 180))
         pad = max(w, h) + 64
         x, y = rng.uniform([x0 + pad, y0 + pad], [x1 - pad, y1 - pad])
         proposal = affinity.rotate(box(x-w/2, y-h/2, x+w/2, y+h/2), angle)
+        if flood.disjoint(proposal) or flood.covers(proposal):
+            continue
         ratio = overlap_ratio(proposal, flood)
         if 1e-8 < ratio < cfg["partial_min"] or 1-cfg["partial_min"] < ratio < 1-1e-8:
             result.append((proposal, 1, ratio, w, h, angle))
@@ -279,9 +305,13 @@ def generate(args) -> None:
         assignments = {"train": list(grouped)[:ntrain], "val": list(grouped)[ntrain:ntrain+nval],
                        "test": list(grouped)[ntrain+nval:]}
     else:
+        source_start = time.perf_counter()
+        print("Preparing verified source geometries...", flush=True)
         polygons, client, wms_layer, provenance = prepare_sources(
             config["sources"], cache, args.flood, args.flood_layer, args.wms_layer)
+        print(f"Source preparation: {time.perf_counter()-source_start:.1f}s; {len(polygons)} polygons", flush=True)
         grouped = tile_candidates(polygons, cfg)
+        print(f"Candidate tiles: {sum(map(len, grouped.values()))} in {len(grouped)} blocks", flush=True)
         # Freeze the final block assignment independently of the pilot sampling.
         final_assignments = assign_blocks(list(grouped), cfg, np.random.default_rng(cfg["seed"]))
         if args.pilot:
@@ -310,7 +340,7 @@ def generate(args) -> None:
         provenance["final_block_assignment"] = final_assignments
     for folder in ("base", "images", "flood", "proposal", "relevance"):
         (out / folder).mkdir(parents=True, exist_ok=True)
-    records, accepted = [], Counter()
+    records, accepted, attempted = [], Counter(), Counter()
     for split, blocks in assignments.items():
         # Interleave blocks to avoid concentrating all samples in one location.
         queues = {b: list(grouped[b]) for b in blocks}
@@ -321,16 +351,21 @@ def generate(args) -> None:
                 if accepted[split] >= quotas[split] or not queues[block]:
                     continue
                 candidate = queues[block].pop()
+                started = time.perf_counter()
+                attempted[split] += 1
+                if attempted[split] % 50 == 0:
+                    print(f"{split}: examined {attempted[split]} candidates; accepted {accepted[split]}", flush=True)
                 if args.synthetic:
                     bbox, flood, base = synthetic_tile(candidate, cfg["map_extent_m"], size)
                 else:
                     bbox = tuple(candidate)
                     window = box(*bbox)
-                    # Use full local polygons, not a clipped boundary as a semantic edge.
-                    indices = polygons.sindex.query(window, predicate="intersects")
-                    if not len(indices):
+                    # A halo larger than the maximum clearance preserves
+                    # the original label semantics within the tile.
+                    halo = max(cfg["boundary_margin_m"], 2 * cfg["map_extent_m"] / size) + 1
+                    flood = local_inundation(polygons, bbox, halo)
+                    if flood.is_empty:
                         continue
-                    flood = union_all(polygons.geometry.iloc[indices].values)
                     fraction = flood.intersection(window).area / window.area
                     if not 0.08 < fraction < 0.92:
                         continue
@@ -351,21 +386,32 @@ def generate(args) -> None:
                 # Randomize order within each triplet so the filename cannot reveal class.
                 for triplet in triplets:
                     rng.shuffle(triplet)
+                geometry_seconds = time.perf_counter() - started
+                wms_started = time.perf_counter()
                 if not args.synthetic:
                     base = fetch_basemap(client, config["sources"]["wms_url"], wms_layer,
                                          bbox, size, cfg["crs"], cache / "tiles")
+                wms_seconds = time.perf_counter() - wms_started
                 challenge = challenge_cases(flood, bbox, cfg, rng, cfg["challenge_per_map"]) if split == "test" else []
-                base_id = f"map_{len({row['base_map_id'] for row in records}):05}"
+                base_id = f"map_{sum(accepted.values()):05}"
                 records.extend(save_tile(out, base_id, bbox, flood, base, triplets, challenge,
                                          split, block, cfg, cfg["seed"]))
                 accepted[split] += 1
-                print(f"{split}: {accepted[split]}/{quotas[split]}", flush=True)
+                # Preserve a reviewable partial manifest even if a run is interrupted.
+                partial = out / "manifest.partial.csv"
+                temporary = out / "manifest.partial.tmp"
+                pd.DataFrame(records).to_csv(temporary, index=False)
+                temporary.replace(partial)
+                print(f"{split}: {accepted[split]}/{quotas[split]} "
+                      f"(attempts={attempted[split]}, geometry={geometry_seconds:.2f}s, "
+                      f"WMS={wms_seconds:.2f}s, total={time.perf_counter()-started:.2f}s)", flush=True)
         if accepted[split] != quotas[split]:
             raise RuntimeError(f"Insufficient eligible tiles for {split}: {accepted[split]}/{quotas[split]}. "
                                "Inspect source and revise sampling before freezing protocol.")
     frame = pd.DataFrame(records)
     audit = audit_manifest(frame)
     frame.to_csv(out / "manifest.csv", index=False)
+    (out / "manifest.partial.csv").unlink(missing_ok=True)
     write_json(out / "audit.json", audit)
     write_json(out / "provenance.json", {**provenance, "generated_utc": datetime.now(timezone.utc).isoformat(),
                "config": config, "image_size": size, "pilot": args.pilot,

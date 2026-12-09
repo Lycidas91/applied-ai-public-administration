@@ -10,7 +10,7 @@ from shapely.geometry import box
 
 from src.common import ROOT, load_config
 from src.generate_dataset import (classify, raster_mask, render_map, tile_candidates,
-                                  assign_blocks, audit_manifest, generate)
+                                  assign_blocks, audit_manifest, generate, local_inundation)
 from src.sources import select_color_layer, filter_inundation
 
 
@@ -21,6 +21,25 @@ def test_geometric_labels_and_ambiguous_boundary():
     assert classify(box(-10, 10, 10, 30), flood, 4, .05) == (1, .5)
     assert classify(box(-20, 10, 0, 30), flood, 4, .05) is None
     assert classify(box(1, 10, 21, 30), flood, 4, .05) is None
+
+
+def test_local_clip_preserves_reference_geometry():
+    # Long flood polygon, including a hole, far outside the map.
+    from shapely.geometry import Polygon
+    from shapely import union_all
+    source = Polygon([(-10000, -10000), (70, -10000), (70, 10000), (-10000, 10000)],
+                     holes=[[(20, 20), (35, 20), (35, 35), (20, 35)]])
+    frame = gpd.GeoDataFrame(geometry=[source, box(60, 70, 5000, 80)], crs="EPSG:25832")
+    full = union_all(frame.geometry.values)
+    tile = (0, 0, 100, 100)
+    local = local_inundation(frame, tile, 5)
+    assert np.array_equal(raster_mask(full, tile, 100), raster_mask(local, tile, 100))
+    for proposal in [box(1, 1, 15, 15), box(75, 40, 90, 50),
+                     box(60, 40, 80, 60), box(20, 20, 35, 35),
+                     box(71, 40, 75, 45), box(0, 0, 10, 10)]:
+        expected = classify(proposal, full, 4, .05)
+        observed = classify(proposal, local, 4, .05)
+        assert observed == expected
 
 
 def test_raster_alignment():
