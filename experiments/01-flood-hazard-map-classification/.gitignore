@@ -1,0 +1,13 @@
+data/*
+!data/README.md
+!data/samples/
+!data/samples/README.md
+results/*
+!results/README.md
+!results/summary.md
+!results/figures/
+!results/figures/*.png
+*.pt
+*.pth
+.ipynb_checkpoints/
+.venv/

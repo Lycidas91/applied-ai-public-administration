@@ -1,0 +1,43 @@
+experiment:
+  seeds: [42, 123, 2026]
+dataset:
+  seed: 42
+  base_maps: 1000
+  pilot_maps: 30
+  samples_per_map: 6
+  image_size: 512
+  map_extent_m: 1024
+  crs: EPSG:25832
+  block_size_m: 20000
+  guard_m: 1024
+  train_ratio: 0.70
+  validation_ratio: 0.15
+  proposal_min_m: 60
+  proposal_max_m: 120
+  boundary_margin_m: 4
+  partial_min: 0.05
+  challenge_per_map: 2
+  flood_alpha: 0.48
+sources:
+  flood_url: https://www.opengeodata.nrw.de/produkte/umwelt_klima/wasser/hochwasser/hwrm/HQ100-Ueberschwemmungsgrenzen_EPSG25832_Shape.zip
+  metadata_url: https://www.opengeodata.nrw.de/produkte/umwelt_klima/wasser/hochwasser/hwrm/HWRM_meta.zip
+  wms_url: https://www.wms.nrw.de/geobasis/wms_nw_abk
+  wms_layer: null
+model:
+  architecture: resnet18
+  pretrained: true
+  num_classes: 3
+training:
+  optimizer: adam
+  batch_size: 16
+  head_epochs: 5
+  finetuning_epochs: 20
+  head_learning_rate: 0.001
+  finetuning_learning_rate: 0.0001
+  early_stopping_patience: 5
+explainability:
+  relevance_buffer_m: 64
+  occlusion_window: 64
+  occlusion_stride: 32
+  occlusion_limit: 90
+  counterfactual_limit: 100

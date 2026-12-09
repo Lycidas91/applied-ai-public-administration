@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite the repository and the exact commit or release."
+title: "Applied Artificial Intelligence in Public Administration"
+type: software
+authors:
+  - family-names: Arndt
+    given-names: Jannik
+repository-code: "https://github.com/Lycidas91/applied-ai-public-administration"
+license: MIT

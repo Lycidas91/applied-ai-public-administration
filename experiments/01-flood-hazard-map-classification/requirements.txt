@@ -1,0 +1,16 @@
+# Python 3.11; direct dependencies pinned. Record the resolved environment per run.
+torch==2.5.1
+torchvision==0.20.1
+numpy==1.26.4
+pandas==2.2.3
+geopandas==1.0.1
+shapely==2.0.6
+rasterio==1.4.3
+pyogrio==0.10.0
+requests==2.32.4
+Pillow==11.3.0
+matplotlib==3.9.4
+scikit-learn==1.6.1
+PyYAML==6.0.2
+pytest==8.3.5
+jupyterlab==4.4.7
