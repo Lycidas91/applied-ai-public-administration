@@ -10,7 +10,7 @@ This is not flood prediction or a legal floodplain determination. Where the sour
 
 ## Design
 
-Real North Rhine-Westphalian official base maps (ABK) and HQ100 inundation geometry are combined with synthetic proposal footprints. Classes: outside (0), partial overlap (1), fully inside (2). All classes occur on each base map. Geographically disjoint blocks prevent near-duplicate leakage; geometry defines reference labels and masks but is never passed to the classifier.
+Real North Rhine-Westphalian official base maps (ABK) and HQ100 blue modeled inundation geometry are combined with synthetic proposal footprints. Yellow protected areas are excluded; the outside class refers only to the selected blue footprint. Classes: outside (0), partial overlap (1), fully inside (2). All classes occur on each base map. Geographically disjoint blocks prevent near-duplicate leakage; geometry defines reference labels and masks but is never passed to the classifier.
 
 Target: 1,000 base maps, six variants each, 512 × 512 pixels, 1,024 m extent. ResNet18 with ImageNet initialization, head training followed by layer4 fine-tuning, three fixed seeds, Macro-F1 as the primary metric. Grad-CAM, regional attribution, occlusion, controlled counterfactuals and an untrained-model sanity check complement classification metrics.
 

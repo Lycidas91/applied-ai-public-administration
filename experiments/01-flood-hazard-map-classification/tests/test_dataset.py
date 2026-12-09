@@ -11,7 +11,7 @@ from shapely.geometry import box
 from src.common import ROOT, load_config
 from src.generate_dataset import (classify, raster_mask, render_map, tile_candidates,
                                   assign_blocks, audit_manifest, generate)
-from src.sources import select_color_layer
+from src.sources import select_color_layer, filter_inundation
 
 
 def test_geometric_labels_and_ambiguous_boundary():
@@ -57,6 +57,19 @@ def test_wms_layer_selection():
         select_color_layer(layers, "absent")
     with pytest.raises(ValueError):
         select_color_layer(layers + [{"name": "other", "title": "ABK Farbe"}], None)
+
+
+def test_flood_filter_excludes_protected_yellow():
+    cfg = load_config()["sources"]
+    frame = gpd.GeoDataFrame({"ueberflutu": ["ueberflutet (blau)", "geschuetzt (gelb)"],
+                             "szenario": ["mittlere Wahrscheinlichkeit"] * 2},
+                            geometry=[box(0, 0, 10, 10), box(10, 0, 20, 10)], crs="EPSG:25832")
+    selected, counts = filter_inundation(frame, cfg)
+    assert len(selected) == 1
+    assert selected.iloc[0].ueberflutu == "ueberflutet (blau)"
+    assert counts["ueberflutu"]["geschuetzt (gelb)"] == 1
+    with pytest.raises(ValueError):
+        filter_inundation(frame.drop(columns="szenario"), cfg)
 
 
 @pytest.fixture(scope="module")

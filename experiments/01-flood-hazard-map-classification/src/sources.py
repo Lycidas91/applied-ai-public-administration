@@ -116,6 +116,27 @@ def fetch_basemap(client: requests.Session, url: str, layer: str, bbox: tuple,
     return image
 
 
+def filter_inundation(polygons, cfg: dict):
+    """Select blue HQ100 inundation explicitly; protected yellow areas are excluded."""
+    filters = cfg["flood_filters"]
+    if not filters:
+        raise ValueError("An explicit, metadata-verified flood attribute filter is required")
+    counts = {}
+    selected = np.ones(len(polygons), dtype=bool)
+    for field, value in filters.items():
+        if field not in polygons.columns:
+            raise ValueError(f"Expected verified source attribute not found: {field}")
+        values = polygons[field].astype(str)
+        counts[field] = {str(k): int(v) for k, v in values.value_counts(dropna=False).items()}
+        if value not in counts[field]:
+            raise ValueError(f"Expected value not found in {field}: {value}")
+        selected &= values.eq(value).to_numpy()
+    result = polygons.loc[selected].copy()
+    if result.empty:
+        raise ValueError("Verified source filter selected no inundation polygons")
+    return result, counts
+
+
 def prepare_sources(cfg: dict, cache: Path, flood_path: Path | None, layer: str | None,
                     wms_layer: str | None, inspect: bool = False):
     """Return inspected polygons, WMS client, color layer and provenance.
@@ -157,13 +178,17 @@ def prepare_sources(cfg: dict, cache: Path, flood_path: Path | None, layer: str 
                 "capabilities_sha256": sha256(cap_file),
                 "vector_layers": schemas, "wms_layers": layers}
     choices = [item for item in schemas if "Polygon" in item["geometry_type"]]
-    if layer:
-        choices = [item for item in choices if item["layer"] == layer]
+    expected_layer = layer or cfg.get("flood_layer")
+    if expected_layer:
+        choices = [item for item in choices if item["layer"] == expected_layer]
     if len(choices) != 1:
         raise ValueError(f"Expected one explicitly verified polygon layer; found {choices}. "
                          "Use --flood with a selected polygon file and/or --flood-layer.")
     chosen = choices[0]
     polygons = gpd.read_file(chosen["path"], layer=chosen["layer"])
+    all_count = len(polygons)
+    polygons, attribute_counts = filter_inundation(polygons, cfg)
+    filtered_count = len(polygons)
     if polygons.crs is None:
         raise ValueError("Missing source CRS")
     polygons = polygons.to_crs("EPSG:25832")
@@ -185,6 +210,8 @@ def prepare_sources(cfg: dict, cache: Path, flood_path: Path | None, layer: str 
         "source_files": {str(path): sha256(path) for path in source_files if path.is_file()},
         "metadata_url": cfg["metadata_url"], "metadata_sha256": sha256(metadata),
         "selected_vector_layer": chosen, "polygon_count": len(polygons),
+        "source_record_count": all_count, "selected_before_geometry_repair": filtered_count,
+        "source_attribute_counts": attribute_counts, "flood_filters": cfg["flood_filters"],
         "repaired_polygon_count": int(invalid.sum()),
         "wms_url": cfg["wms_url"], "wms_layer": selected,
         "capabilities_sha256": sha256(cap_file), "license": "DL-DE Zero 2.0 (verify exact sources)",

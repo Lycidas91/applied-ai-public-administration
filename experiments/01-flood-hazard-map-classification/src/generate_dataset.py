@@ -294,10 +294,14 @@ def generate(args) -> None:
                 raise ValueError("An inspected official pilot is required.")
             if pilot["config"] != config:
                 raise ValueError("Pilot configuration differs from the frozen protocol; rerun pilot.")
-            for key in ("source_files", "metadata_sha256", "selected_vector_layer", "wms_layer",
-                        "capabilities_sha256"):
+            for key in ("metadata_sha256", "wms_layer", "capabilities_sha256", "flood_filters"):
                 if pilot[key] != provenance[key]:
                     raise ValueError(f"Pilot and final sources differ: {key}")
+            if sorted(pilot["source_files"].values()) != sorted(provenance["source_files"].values()):
+                raise ValueError("Pilot and final source file hashes differ")
+            if {k: v for k, v in pilot["selected_vector_layer"].items() if k != "path"} != {
+                    k: v for k, v in provenance["selected_vector_layer"].items() if k != "path"}:
+                raise ValueError("Pilot and final vector layer schema differ")
             if not set(sum(pilot["block_assignment"].values(), [])).issubset(final_assignments["train"]):
                 raise ValueError("Pilot contains blocks outside final training assignment.")
             if sha256(args.pilot_dir / "manifest.csv") != pilot["manifest_sha256"]:

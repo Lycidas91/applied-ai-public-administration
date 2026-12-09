@@ -23,6 +23,10 @@ sources:
   metadata_url: https://www.opengeodata.nrw.de/produkte/umwelt_klima/wasser/hochwasser/hwrm/HWRM_meta.zip
   wms_url: https://www.wms.nrw.de/geobasis/wms_nw_abk
   wms_layer: nw_abk_col
+  flood_layer: ueberflutungsgrenzen_mittlere_wahrscheinlichkeit
+  flood_filters:
+    ueberflutu: ueberflutet (blau)
+    szenario: mittlere Wahrscheinlichkeit
 model:
   architecture: resnet18
   pretrained: true

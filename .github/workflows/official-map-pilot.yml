@@ -1,0 +1,52 @@
+name: Official map pilot
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/official-map-pilot.yml'
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: experiments/01-flood-hazard-map-classification
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install geospatial dependencies
+        run: |
+          grep -E '^(numpy|pandas|geopandas|shapely|rasterio|pyogrio|requests|Pillow|PyYAML|matplotlib)==' requirements.txt > /tmp/geo-requirements.txt
+          python -m pip install -r /tmp/geo-requirements.txt
+      - name: Generate the official training-geography pilot
+        run: |
+          python -m src.generate_dataset --confirm-source --pilot --out data/pilot
+          python - <<'PY'
+          from PIL import Image
+          import base64, io, json
+          # A small contact sheet in logs permits inspection without bulk downloads.
+          image = Image.open("data/pilot/contact_sheet.png").convert("RGB")
+          image.thumbnail((1000, 1400))
+          buffer = io.BytesIO()
+          image.save(buffer, format="JPEG", quality=78)
+          payload = base64.b64encode(buffer.getvalue()).decode()
+          for start in range(0, len(payload), 2000):
+              print("PILOT_JPEG_CHUNK:" + payload[start:start+2000])
+          print("PILOT_PROVENANCE:" + json.dumps(json.load(open("data/pilot/provenance.json")), ensure_ascii=True))
+          PY
+      - name: Retain pilot and snapshot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: official-map-pilot
+          path: |
+            experiments/01-flood-hazard-map-classification/data/pilot/
+            experiments/01-flood-hazard-map-classification/data/raw/abk_capabilities.xml
+            experiments/01-flood-hazard-map-classification/data/raw/HWRM_meta.zip
+            experiments/01-flood-hazard-map-classification/data/raw/tiles/
+          if-no-files-found: warn
+          retention-days: 7
