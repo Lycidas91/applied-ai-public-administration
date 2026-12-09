@@ -8,7 +8,7 @@
 
 Official NRW ABK color maps and the blue HQ100 inundation polygons were combined with fictional rectangular proposals. Labels were determined by geometric intersection, independently of the model. The yellow protected-area category was excluded. All images are 512 × 512 pixels over 1,024 × 1,024 m. The model receives only rendered RGB images.
 
-The completed dataset contains 1,000 base maps and 6,000 regular images, plus 300 deliberately difficult partial-overlap challenge images. Each base map has two matched triplets (same shape/angle, different location), two examples per class. The reported audit verifies disjoint geographic blocks and base maps, no cross-split tile overlap, balance per base map, and complete DVG1 coverage with a 25 m margin.
+The completed dataset contains 1,000 base maps and 6,000 regular images, plus 300 deliberately difficult partial-overlap challenge images. Each base map has two matched triplets (same shape/angle, different location), two examples per class. The generation audit records disjoint geographic blocks and base maps, no cross-split tile overlap, balance per base map, and complete DVG1 coverage with a 25 m margin.
 
 | Split | Base maps | Images | Geographic blocks | Images per class |
 | --- | ---: | ---: | ---: | ---: |
@@ -19,7 +19,7 @@ The completed dataset contains 1,000 base maps and 6,000 regular images, plus 30
 
 The generator examined 13,146 candidate tiles, accepted 1,000 (7.61%) and rejected 1,834 for geographic coverage; 10,312 did not meet other selection criteria. This is a deliberately selected benchmark, not a representative sample of real administrative applications.
 
-Across the three regular classes, the reported mean width (89.15 m), height (89.74 m), angle (88.92°) and flood coverage (33.15%) are identical by construction. Mean relative proposal positions are close but not exactly identical. Mean raster overlap is 0%, 51.49% and 100% respectively. Balancing these variables reduces specific shortcuts without proving that all shortcuts are absent. See the [audit transcription](evidence/dataset_audit_record.json).
+Across the three regular classes, the reported mean width (89.15 m), height (89.74 m), angle (88.92°) and flood coverage (33.15%) are identical by construction. Mean relative proposal positions are close but not exactly identical. Mean raster overlap is 0%, 51.49% and 100% respectively. Balancing these variables reduces specific shortcuts without proving that all shortcuts are absent. See the [original audit](evidence/dataset/audit.json).
 
 ### Training
 
@@ -85,7 +85,7 @@ Each challenge image is truly partial, with overlap below 5% or above 95% but st
 | 2026 | 78 | 124 | 98 | 41.33% |
 | Total (900 model-image evaluations) | 219 | 401 | 280 | **44.56%** |
 
-The regular partial-class recall is 94.56%; the challenge partial-class recall is only 44.56%. The challenge set contains only partial labels, so this is not a balanced three-class accuracy; a trivial always-partial classifier would score 100% on this challenge alone. Near-boundary errors may also be affected by rasterization and limited visual resolution. This finding is a major limitation, particularly for any administrative interpretation.
+The regular partial-class recall is 94.56%; the challenge partial-class recall is only 44.56%. The challenge set contains only partial labels, so this is not a balanced three-class accuracy; a trivial always-partial classifier would score 100% on this challenge alone. A post hoc check of the manifest found 22 of 300 geometrically partial cases with raster overlap exactly 0% or 100%. The models recognized 8 of 66 evaluations in this group (12.12%) and 393 of 834 in the other 278 cases (47.12%). The performance loss extends to cases where the masks retain fractional overlap. This finding is a major limitation, particularly for any administrative interpretation.
 
 **H1: supported for the controlled benchmark.** High held-out performance and low across-seed variability exceed the prespecified baselines; hard-boundary cases remain unreliable.
 
@@ -182,9 +182,9 @@ Where structured geometries exist, deterministic GIS intersection is the appropr
 
 ## 6. Reproducibility and transparency
 
-- Original reported dataset manifest SHA-256: `c413d75f990f1a3399da8eb01baded0ed4791a8e9d44bc168036f5db4051ec97`, identical in all run records.
+- Original dataset manifest SHA-256: `c413d75f990f1a3399da8eb01baded0ed4791a8e9d44bc168036f5db4051ec97`, identical in all run records.
 - The accepted [coverage-constrained pilot](https://github.com/Lycidas91/applied-ai-public-administration/actions/runs/48305279615) produced 180 regular and 10 challenge images from 30 training-geography maps. All five pilot contact sheets were reviewed; the initial blank-border issue was resolved before full generation. One supplied pilot contact sheet is archived.
-- The full-data audit was reported by the operator and transcribed; the original final provenance JSON, full manifest, masks, cached basemaps and checkpoints were not included in the exported evidence. Source versions and hashes from the pilot are documented separately and are not represented as a newly verified final source snapshot.
+- The [original provenance](evidence/dataset/provenance.json), [generation audit](evidence/dataset/audit.json) and [full manifest (gzip)](evidence/dataset/manifest.csv.gz) were recovered from the full run. Their identities and the four local source-file hashes were checked against the run records. The [checkpoint re-evaluation](re-evaluation.md) reports fresh inference and label checks.
 - The recorded training Git commit is `unavailable` (ZIP download, no Git metadata). The coverage-constrained implementation commit `1c1aa6a904e101052ab85ee400ef43dfacdd0937` is consistent with the known downloaded project and recorded configuration, but exact execution revision is not independently established.
 - The reused local Python environment included JupyterLab 4.6.7 instead of the pinned 4.4.7, to resolve an existing Notebook dependency conflict; see the actual environment logs. No training hyperparameters were changed. Absolute local editable-install paths were redacted.
 - The archived measurements and selected original figures are checksum-verified; `python -m src.verify_evidence` recomputes headline statistics without downloading data or training. The original software test suite passed 15/15 locally and in CI. The evidence check verifies archived files and arithmetic, not an independent rerun of the model or the underlying geodata.

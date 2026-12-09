@@ -346,5 +346,23 @@
     "size": 479196,
     "git_blob_sha": "bc3d17eee2b4146ad574421c89604bb66b806ba1",
     "sha256": "fadc0f5e0a973b164156fa031589cfa662631e2a8e36c697ad0b679c3b157108"
+  },
+  {
+    "path": "results/evidence/dataset/provenance.json",
+    "size": 8459,
+    "git_blob_sha": "e7d052863429c938036294ab33b64794e314658a",
+    "sha256": "44ac14c19bab8220a7a9d96501f09fbbef131109d89d4b5eb627c8252c3fd638"
+  },
+  {
+    "path": "results/evidence/dataset/audit.json",
+    "size": 1695,
+    "git_blob_sha": "bf79ddb9c80b16a477de056ca7f7473d682edd6d",
+    "sha256": "77cac3b600313ca3de58d65e9b33e73e1d39b5e14247cfd636b9ed9bf9eea713"
+  },
+  {
+    "path": "results/evidence/dataset/manifest.csv.gz",
+    "size": 1774595,
+    "git_blob_sha": "e4790215064d843425ce3256754ffafa7675fae3",
+    "sha256": "7eb974e63ad6076b5062883b02b5552bd5b99560ab9ff923aacaa7e0b9941f0b"
   }
 ]

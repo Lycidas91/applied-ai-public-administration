@@ -21,6 +21,6 @@ Grad-CAM identifies coarse positive class-associated activation (native 16 × 16
 
 ## Reproducibility
 
-The result archive includes all seed-specific logs and measured outputs with a common manifest hash, but the original full dataset, final provenance JSON, weights and exact training commit were not supplied to this repository. ZIP download prevented automatic Git revision capture. Source versions and WMS tiles can change; exact reproduction requires the original archives and cache. Numerical nondeterminism may remain across hardware. The evidence verifier checks stored results and arithmetic, not independent rerunning of the experiment.
+The [original provenance and full manifest](../results/evidence/dataset/) identify the sources, split and individual files used by all three models. The raster files and trained weights are held locally. The [re-evaluation](../results/re-evaluation.md) uses the same checkpoints and held-out geography, which limits what its agreement can establish about transfer to new maps. ZIP download prevented automatic Git revision capture. Source versions and WMS tiles can change; exact reproduction requires the original archives and cache. Numerical nondeterminism may remain across hardware. The evidence verifier checks stored results and arithmetic, not independent rerunning of the experiment.
 
 See [measured results](../results/summary.md). These limitations preclude operational administrative use.

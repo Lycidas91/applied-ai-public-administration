@@ -1,6 +1,6 @@
 # 01 | Explainable AI for Flood Hazard Map Classification
 
-**Status:** completed measured experiment, with documented limitations and an archived evidence package. Data snapshot and exact training revision have residual provenance limitations (see below).
+**Status:** completed measured experiment, with documented limitations and an archived evidence package. The final dataset is identified by its original manifest. The exact training commit was not recorded.
 
 ## Motivation
 
@@ -26,7 +26,7 @@ This is a controlled educational research project, not flood prediction or a leg
 | Unchanged prediction after reduced blue overlay opacity | 91.00% |
 | Recall on deliberately difficult partial-overlap cases | **44.56%** |
 
-All figures are measured, not illustrative. Three trained models evaluated the same geographically held-out 900 images plus 300 partial-only challenge images. Results do not generalize automatically beyond the controlled map style and sample.
+The numerical results come from the full evaluation. The displayed cases illustrate individual predictions. Three trained models evaluated the same geographically held-out 900 images plus 300 partial-only challenge images. Results do not generalize automatically beyond the controlled map style and sample.
 
 **[Read the full scientific results and limitations](results/summary.md)** · **[Original figures and selected cases](results/figures/README.md)** · **[Recorded evidence](results/evidence/README.md)**
 
@@ -89,7 +89,7 @@ python -m src.robustness
 python -m src.report
 ```
 
-Use CPU or a suitable CUDA device as appropriate. The generator refuses to overwrite an existing dataset and prints per-tile timing. Training/evaluation write to `results/full/`, excluded from Git. The archive under `results/evidence/` preserves measured outputs from the original experiment. Preserve the exact source archives, tile cache, full manifest, provenance, checkpoint files and configuration for bit-level reproduction. The final provenance file and exact training commit were not available in the evidence export; see the [reproducibility record](results/summary.md#6-reproducibility-and-transparency).
+Use CPU or a suitable CUDA device as appropriate. The generator refuses to overwrite an existing dataset and prints per-tile timing. Training/evaluation write to `results/full/`, excluded from Git. The archive under `results/evidence/` preserves measured outputs from the original experiment. Preserve the exact source archives, tile cache, full manifest, provenance, checkpoint files and configuration for bit-level reproduction. The [original provenance](results/evidence/dataset/provenance.json), [full manifest (gzip)](results/evidence/dataset/manifest.csv.gz) and [fresh evaluation of the saved checkpoints](results/re-evaluation.md) document the measured dataset and results. The exact training commit remains unknown.
 
 The two notebooks guide readers through dataset and model logic. The Python modules remain the single source of implementation logic.
 

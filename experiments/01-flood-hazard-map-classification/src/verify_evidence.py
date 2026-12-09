@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import csv
+import gzip
 import hashlib
+import io
 import json
 import math
 import statistics
@@ -55,12 +57,28 @@ def verify(root: Path = ROOT) -> dict:
         require(hashlib.sha1(git_blob).hexdigest() == item["git_blob_sha"], f"Git blob mismatch: {item['path']}")
 
     overall = load(evidence / "classification_summary.json")
+    dataset = evidence / "dataset"
+    provenance = load(dataset / "provenance.json")
+    require(provenance["source_mode"] == "official" and provenance["pilot"] is False, "Expected the final official dataset")
+    csv_bytes = gzip.decompress((dataset / "manifest.csv.gz").read_bytes())
+    manifest_hash = hashlib.sha256(csv_bytes).hexdigest()
+    require(manifest_hash == provenance["manifest_sha256"], "Generated manifest checksum mismatch")
+    audit = load(dataset / "audit.json")
+    transcription = load(evidence / "dataset_audit_record.json")
+    require(audit == transcription["audit"] and manifest_hash == transcription["dataset_manifest_sha256"], "Audit record mismatch")
+    dataset_rows = list(csv.DictReader(io.StringIO(csv_bytes.decode("utf-8"), newline="")))
+    require(len(dataset_rows) == len({row["image_id"] for row in dataset_rows}) == audit["main_samples"] + audit["challenge_samples"], "Dataset IDs or size mismatch")
+    references = {
+        split: {row["image_id"]: int(row["label"]) for row in dataset_rows if row["split"] == split}
+        for split in ("test", "challenge")
+    }
     all_grad, all_occ, all_edits = [], [], []
     all_results, all_challenge = [], []
     dataset_hash, config, test_reference, challenge_reference = None, None, None, None
     for seed in SEEDS:
         run = evidence / f"seed_{seed}"
         metadata = load(run / "run.json")
+        require(metadata["dataset_sha256"] == manifest_hash and metadata["config"] == provenance["config"], "Training run does not match the final provenance")
         require(metadata["seed"] == seed and not metadata["smoke"], "Unexpected run identity")
         if dataset_hash is None:
             dataset_hash, config = metadata["dataset_sha256"], metadata["config"]
@@ -71,6 +89,7 @@ def verify(root: Path = ROOT) -> dict:
         close(float(best["val_macro_f1"]), metadata["val_macro_f1"], "Validation Macro-F1")
         predictions = rows(run / "predictions.csv")
         labels = {row["image_id"]: int(row["label"]) for row in predictions}
+        require(labels == references["test"], "Test predictions differ from the dataset manifest")
         require(len(labels) == len(predictions) == 900, "Unexpected test size or duplicate ID")
         if test_reference is None:
             test_reference = labels
@@ -89,6 +108,7 @@ def verify(root: Path = ROOT) -> dict:
         close(false_outside, saved["false_outside_rate"], "False-outside rate")
         challenge = rows(run / "challenge_predictions.csv")
         challenge_labels = {row["image_id"]: int(row["label"]) for row in challenge}
+        require(challenge_labels == references["challenge"], "Challenge predictions differ from the dataset manifest")
         require(len(challenge_labels) == len(challenge) == 300 and set(challenge_labels.values()) == {1}, "Unexpected challenge composition")
         if challenge_reference is None:
             challenge_reference = challenge_labels
@@ -148,4 +168,6 @@ def verify(root: Path = ROOT) -> dict:
 
 
 if __name__ == "__main__":
-    print(json.dumps(verify(), indent=2))
+    result = verify()
+    require(result == load(ROOT / "results/evidence/verified_aggregate.json"), "Published aggregate differs from recalculated measurements")
+    print(json.dumps(result, indent=2))

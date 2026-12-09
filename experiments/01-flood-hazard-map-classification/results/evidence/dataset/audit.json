@@ -1,0 +1,76 @@
+{
+  "main_samples": 6000,
+  "challenge_samples": 300,
+  "base_maps": 1000,
+  "blocks_by_split": {
+    "test": 13,
+    "train": 58,
+    "val": 17
+  },
+  "counts": {
+    "test/outside": 300,
+    "test/partial": 300,
+    "test/inside": 300,
+    "train/outside": 1400,
+    "train/partial": 1400,
+    "train/inside": 1400,
+    "val/outside": 300,
+    "val/partial": 300,
+    "val/inside": 300
+  },
+  "means_by_class": {
+    "width_m": {
+      "0": 89.14515106041831,
+      "1": 89.14515106041831,
+      "2": 89.14515106041831
+    },
+    "height_m": {
+      "0": 89.74336222542958,
+      "1": 89.74336222542958,
+      "2": 89.74336222542958
+    },
+    "angle_deg": {
+      "0": 88.92299490506961,
+      "1": 88.92299490506961,
+      "2": 88.92299490506961
+    },
+    "flood_fraction": {
+      "0": 0.33154378509521487,
+      "1": 0.33154378509521487,
+      "2": 0.33154378509521487
+    },
+    "raster_overlap": {
+      "0": 0.0,
+      "1": 0.5148953657477356,
+      "2": 1.0
+    },
+    "relative_x": {
+      "0": 0.4913702620816635,
+      "1": 0.5014107552988425,
+      "2": 0.5061008744844705
+    },
+    "relative_y": {
+      "0": 0.5055083446370768,
+      "1": 0.5050993066313367,
+      "2": 0.4902141906978636
+    }
+  },
+  "checks": [
+    "base maps disjoint across splits",
+    "blocks disjoint across splits",
+    "no cross-split tile overlap",
+    "balanced per tile"
+  ],
+  "attempted_tiles_by_split": {
+    "train": 10203,
+    "val": 1071,
+    "test": 1872
+  },
+  "excluded_coverage_by_split": {
+    "train": 1398,
+    "val": 153,
+    "test": 283
+  },
+  "coverage_margin_m": 25,
+  "all_tiles_within_coverage": true
+}

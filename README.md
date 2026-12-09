@@ -18,7 +18,14 @@ Each experiment has its own research protocol, data provenance, configuration, e
 
 ## Getting started
 
-Open the experiment README for installation, data preparation, training, evaluation and reproducibility instructions. This is a personal research and educational project; it is not an official administrative system, legal assessment or operational decision-making tool.
+To check the published measurements from a clone using Python 3.11 and its standard library, run the following commands.
+
+```bash
+cd experiments/01-flood-hazard-map-classification
+python -m src.verify_evidence
+```
+
+The [evaluation of the saved models](experiments/01-flood-hazard-map-classification/results/re-evaluation.md) describes which results were reproduced. The [experiment guide](experiments/01-flood-hazard-map-classification/README.md#reproduce) covers installation, data preparation and training. This is a personal research and educational project; it is not an official administrative system, legal assessment or operational decision-making tool.
 
 ## Scientific principles
 
