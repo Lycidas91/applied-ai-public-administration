@@ -39,7 +39,7 @@ python -m src.explainability --data data/smoke --out results/smoke --limit 3
 python -m src.robustness --data data/smoke --out results/smoke --limit 3
 ```
 
-For official data, first run source inspection:
+For official data, first run source inspection. The optional [Official data inspection workflow](../../.github/workflows/official-data-inspection.yml) also runs this command on a GitHub-hosted runner and retains the layer report and source metadata. It is separate from network-independent software CI:
 
 ```bash
 python -m src.generate_dataset --inspect
