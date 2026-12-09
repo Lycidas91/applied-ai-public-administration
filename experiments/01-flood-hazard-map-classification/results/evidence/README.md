@@ -11,4 +11,6 @@ The files here are the measured official-data outputs from the local Windows/CUD
 
 The original map data are supplied by Land NRW / Geobasis NRW (ABK and DVG1) and the official NRW HWRM datasets, under Datenlizenz Deutschland – Zero 2.0; see [dataset card](../../data/README.md). Code is MIT licensed; the data license is separate.
 
+The [file manifest](file_manifest.json) records size, SHA-256 and Git blob SHA for each of the 58 original or redacted archived files. The [verified aggregate](verified_aggregate.json) was recomputed from the per-image CSVs. From the experiment directory, run `python -m src.verify_evidence` to repeat these consistency and integrity checks.
+
 See the [interpreted results](../summary.md) and [protocol](../../docs/methodology.md).

@@ -31,3 +31,7 @@ Counterfactuals: on up to 100 held-out base maps, compare same-shape proposal po
 ## Reporting gate
 
 Freeze provenance and split manifest; record source inspection and pilot review; run unit tests and synthetic integration checks; perform actual official-data training/evaluation; publish all runs, selection rules, observed failures and limitations. No assumed accuracy or fabricated graphics. Select qualitative cases by fixed seed and predeclared categories (correct, incorrect, paired and extreme relevance) and identify any undersupplied category.
+
+## Execution record
+
+The protocol above remains the planned design. All three official-data training runs and evaluations have been completed. The [results report](../results/summary.md) records achieved sample sizes, selection rules, observed results and residual provenance limitations. In the actual implementation, predicted-class Grad-CAM is evaluated across all regular test images; true-class visualizations are additionally generated for selected misclassified cases. The archived figure gallery is an explicitly illustrative subset of the recorded case-selection output. No model or hyperparameter change was made after test evaluation.

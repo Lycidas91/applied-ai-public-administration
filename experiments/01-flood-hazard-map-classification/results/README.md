@@ -1,7 +1,12 @@
 # Results
 
-No official-data evaluation results are available yet. Do not infer model performance from synthetic tests.
+The official-data experiment is complete. These pages document measured results, not the synthetic CI fixture.
 
-Generated outputs belong in separate run directories: checkpoints and training curves, prediction CSVs, per-seed classification metrics and confusion matrices, block-bootstrap intervals, attribution metrics and overlays, occlusion maps, counterfactual scores and the source manifest hash. Publish a concise measured summary only after successful validation of the real dataset and protocol.
+- **[Scientific results and interpretation](summary.md)** — hypotheses, classification baselines, class-specific errors, challenge cases, Grad-CAM, occlusion, counterfactuals and reproducibility limitations.
+- **[Original figure gallery](figures/README.md)** — original pilot overview, all three training curves, confusion matrices and enrichment plots, and five contrasting test visualizations.
+- **[Recorded evidence](evidence/README.md)** — original JSON/CSV outputs for all seeds, full case-level measurements, generated report, and environment records (absolute local paths redacted).
+- **[Verified aggregate](evidence/verified_aggregate.json)** — central statistics recomputed from CSV records by the evidence verifier.
 
-The final report should identify the exact commit, dataset snapshot, environment, all seeds, any protocol deviations, failure cases and limitations. Bulk artifacts are excluded from Git.
+From the experiment directory, run `python -m src.verify_evidence` to verify the 58 archived files and headline measurements without model weights, GPU or geodata. This checks the recorded evidence rather than independently repeating training or reconstructing the dataset.
+
+The full underlying source snapshot, cached maps, final manifest and weights are not in Git; exact training commit was not automatically recorded. The [results report](summary.md#6-reproducibility-and-transparency) documents these limits. Re-running the pipeline writes to the ignored `results/full/` directory, separate from the published evidence.

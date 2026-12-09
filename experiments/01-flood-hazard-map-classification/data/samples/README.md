@@ -1,3 +1,3 @@
 # Samples
 
-Official-data examples will be selected after the pilot and license verification. The synthetic smoke generator creates illustrative fixtures locally; no official map is claimed here.
+See the [actual accepted development pilot contact sheet](../../results/figures/pilot_contact_sheet.webp) and [dataset card](../README.md). The displayed examples use official NRW geodata and fictional proposals. The full dataset is generated locally and excluded from Git. Test figures are separately available in the [result gallery](../../results/figures/README.md).

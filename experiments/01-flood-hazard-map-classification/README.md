@@ -1,20 +1,48 @@
 # 01 | Explainable AI for Flood Hazard Map Classification
 
-**Status:** implementation and validation in progress. No measured official-data results are published yet.
+**Status:** completed measured experiment, with documented limitations and an archived evidence package. Data snapshot and exact training revision have residual provenance limitations (see below).
 
 ## Motivation
 
-Administrative applications often contain raster maps rather than machine-readable geometry. This educational experiment asks whether a neural image classifier can recognize the relation between a fictional proposal and a mapped HQ100 inundation area, and whether its explanations provide useful evidence of relevant image features.
+Administrative applications often contain raster maps rather than machine-readable geometry. Can a neural image classifier identify the spatial relation between a fictional proposal and a mapped HQ100 inundation area? What can its explanations tell us about the image information behind its classifications?
 
-This is not flood prediction or a legal floodplain determination. Where the source geometries are available, deterministic GIS intersection is the appropriate solution. The neural network is intentionally restricted to RGB images.
+This is a controlled educational research project, not flood prediction or a legal floodplain determination. Where the source geometries are available, deterministic GIS intersection is the appropriate solution. The neural network is intentionally restricted to RGB images.
+
+![Original test example: unchanged map and proposal shape, changed proposal position, correct outside-to-partial predictions](results/figures/05_counterfactual_pair.png)
+
+*An actual controlled test pair from the experiment: the red outline marks a fictional proposal, and blue shading marks the selected mapped HQ100 inundation area. Only the proposal's position changes.*
+
+## Main results
+
+| Finding | Measured result |
+| --- | ---: |
+| Held-out accuracy (3 seeds, mean ± sample SD) | **96.52% ± 0.36 pp** |
+| Held-out Macro-F1 | 0.9651 ± 0.0036 |
+| Majority / histogram baseline accuracy | 33.33% / 33.56% |
+| False outside among affected regular cases | 1.56% |
+| Mean Grad-CAM enrichment in the local reference region | 9.39× uniform |
+| Both predictions correct after proposal relocation | 96.89% |
+| Unchanged prediction after distant background edit | 100.00% |
+| Unchanged prediction after reduced blue overlay opacity | 91.00% |
+| Recall on deliberately difficult partial-overlap cases | **44.56%** |
+
+All figures are measured, not illustrative. Three trained models evaluated the same geographically held-out 900 images plus 300 partial-only challenge images. Results do not generalize automatically beyond the controlled map style and sample.
+
+**[Read the full scientific results and limitations](results/summary.md)** · **[Original figures and selected cases](results/figures/README.md)** · **[Recorded evidence](results/evidence/README.md)**
+
+### Why explanations require scrutiny
+
+![Reference partial, incorrect outside prediction, trained and untrained Grad-CAM, and true-class map](results/figures/03_incorrect_partial_gradcam.png)
+
+*Actual failure case (seed 2026, map_00925_01_02). The model highlights a plausible area yet predicts outside instead of partial. A visually plausible explanation is not proof of correct reasoning.*
 
 ## Design
 
-Real North Rhine-Westphalian official base maps (ABK) and HQ100 blue modeled inundation geometry are combined with synthetic proposal footprints. Yellow protected areas are excluded; the outside class refers only to the selected blue footprint. Classes: outside (0), partial overlap (1), fully inside (2). All classes occur on each base map. Geographically disjoint blocks prevent near-duplicate leakage; geometry defines reference labels and masks but is never passed to the classifier.
+Real North Rhine-Westphalian official base maps (ABK) and HQ100 blue modeled inundation geometry are combined with synthetic proposal footprints. Yellow protected areas are excluded; the outside class refers only to the selected blue footprint, not flood safety. Classes: outside (0), partial overlap (1), fully inside (2). All classes occur on each base map. Geographically disjoint blocks prevent identical and overlapping tiles across splits; geometry defines reference labels and masks but is never passed to the classifier.
 
-Target: 1,000 base maps, six variants each, 512 × 512 pixels, 1,024 m extent. ResNet18 with ImageNet initialization, head training followed by layer4 fine-tuning, three fixed seeds, Macro-F1 as the primary metric. Grad-CAM, regional attribution, occlusion, controlled counterfactuals and an untrained-model sanity check complement classification metrics.
+1,000 base maps, six variants each, 512 × 512 pixels, 1,024 m extent; 4,200 training, 900 validation, 900 test, plus 300 challenge images. ResNet18 with ImageNet initialization, head training followed by layer4 fine-tuning, three fixed seeds, Macro-F1 as the primary metric. Grad-CAM, regional attribution, occlusion, controlled counterfactuals and an untrained-model sanity check complement classification metrics.
 
-Read the [research protocol](docs/methodology.md), [dataset card](data/README.md), [model card](docs/model-card.md), [limitations](docs/limitations.md) and [references](docs/references.md) before running the official-data experiment.
+Read the [research protocol](docs/methodology.md), [dataset card](data/README.md), [model card](docs/model-card.md), [limitations](docs/limitations.md) and [references](docs/references.md).
 
 ## Reproduce
 
@@ -27,7 +55,10 @@ python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 python -m pytest -q
+python -m src.verify_evidence
 ```
+
+The evidence verifier uses only the Python standard library: it checks all archived file hashes and recalculates headline measurements from recorded CSVs without model weights, geodata or GPU. It verifies the evidence, not an independent reproduction of model behavior. For CUDA training, install the matching PyTorch and torchvision wheels for the local platform; the measured run used torch 2.5.1+cu124 and torchvision 0.20.1+cu124. If reusing an existing Jupyter environment, check package compatibility; the actual run used JupyterLab 4.6.7.
 
 A small synthetic fixture is for software verification only, never a substitute for official-data research:
 
@@ -40,33 +71,28 @@ python -m src.robustness --data data/smoke --out results/smoke --limit 3
 python -m src.report --data data/smoke --out results/smoke
 ```
 
-For official data, first run source inspection. The optional [Official data inspection workflow](../../.github/workflows/official-data-inspection.yml) also runs this command on a GitHub-hosted runner and retains the layer report and source metadata. It is separate from network-independent software CI:
+For official data, first run source inspection:
 
 ```bash
 python -m src.generate_dataset --inspect
-```
-
-Inspect the downloaded metadata and layer schema, identify the intended **polygon** resource and ABK color layer, and review the licensing and data coverage. If necessary supply the local polygon resource using `--flood` and the WMS layer with `--wms-layer`. The real-data command deliberately requires an explicit source confirmation:
-
-```bash
 python -m src.generate_dataset --confirm-source --pilot --out data/pilot
 ```
 
-Review all pilot contact sheets (up to five PNG pages covering the 30 maps), source manifest, class balance, spatial split and geometrically unambiguous labels. Check that the coverage audit confirms every tile is inside the official DVG1 footprint with a 25 m margin. The optional [Official map pilot workflow](../../.github/workflows/official-map-pilot.yml) generates the same 30-map pilot and retains the data and provenance as a downloadable artifact. The pilot uses only blocks assigned to future training, never final validation or test blocks. After documenting that review, generate the full dataset with the same verified source parameters. The generator verifies the existing pilot manifest and source checksums before proceeding (use `--pilot-dir` if stored elsewhere):
+Inspect source metadata, licenses, and the five pilot contact sheets. Verify complete DVG1 coverage and label validity before approving the pilot. The [source inspection](../../.github/workflows/official-data-inspection.yml) and [pilot workflow](../../.github/workflows/official-map-pilot.yml) are optional GitHub-hosted data preparation checks. The pilot uses only future training geography. The generator verifies source and pilot manifest hashes before creating the full dataset.
 
 ```bash
 python -m src.generate_dataset --confirm-source --approve-pilot --out data/generated
-python -m src.train
+python -m src.train --device cuda
 python -m src.evaluate
 python -m src.explainability
 python -m src.robustness
 python -m src.report
 ```
 
-The generator prints source preparation and per-tile geometry/WMS timings, and writes a partial manifest after each accepted tile. An interrupted run is not an approved dataset. Cached source archives and ABK tiles can be reused with a new output directory. The generator refuses to overwrite an existing dataset. Use a new output directory for another version. Pin the source archive, cached base map tiles, manifest and configuration to reproduce a particular data release. The full pipeline is intended for local GPU execution; CI uses only a small synthetic fixture, no live data or pretrained weights.
+Use CPU or a suitable CUDA device as appropriate. The generator refuses to overwrite an existing dataset and prints per-tile timing. Training/evaluation write to `results/full/`, excluded from Git. The archive under `results/evidence/` preserves measured outputs from the original experiment. Preserve the exact source archives, tile cache, full manifest, provenance, checkpoint files and configuration for bit-level reproduction. The final provenance file and exact training commit were not available in the evidence export; see the [reproducibility record](results/summary.md#6-reproducibility-and-transparency).
 
-## Results
+The two notebooks guide readers through dataset and model logic. The Python modules remain the single source of implementation logic.
 
-See [results](results/README.md). Metrics and plots are generated by the evaluation modules. No placeholder accuracy or invented heatmaps are reported.
+## Data licensing
 
-The notebooks provide a guided walkthrough; Python modules remain the single source of implementation logic.
+Cartographic data: Land NRW / Geobasis NRW (ABK and DVG1) and official NRW HWRM datasets, DL-DE Zero 2.0. Fictional proposals and overlays are experimental additions. The code is MIT-licensed; data and pretrained weights retain their own terms. See the [dataset card](data/README.md).

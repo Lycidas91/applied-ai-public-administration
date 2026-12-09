@@ -1,0 +1,3 @@
+# Preserve byte-identical exported evidence (including Windows line endings).
+results/evidence/** -text
+results/figures/** -text

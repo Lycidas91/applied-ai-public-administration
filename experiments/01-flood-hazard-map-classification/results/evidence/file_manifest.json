@@ -336,14 +336,15 @@
     "sha256": "da57ab08709f14efed5f4351f6ebde08eee788fed4910a6e3bcb8c1096437895"
   },
   {
+    "path": "results/figures/05_counterfactual_pair.png",
+    "size": 217766,
+    "git_blob_sha": "2baca0c5980afa81dd6d6973411a8deb8e3051e9",
+    "sha256": "c3ba51fa5ae3da175ade17d98b23c1850b6b1d6c70b1c226ae5aac98f7610d04"
+  },
+  {
     "path": "results/figures/pilot_contact_sheet.webp",
     "size": 479196,
     "git_blob_sha": "bc3d17eee2b4146ad574421c89604bb66b806ba1",
     "sha256": "fadc0f5e0a973b164156fa031589cfa662631e2a8e36c697ad0b679c3b157108"
-  },
-  {
-    "path": "results/figures/05_counterfactual_pair.png",
-    "size": 217766,
-    "git_blob_sha": "2baca0c5980afa81dd6d6973411a8deb8e3051e9"
   }
 ]
