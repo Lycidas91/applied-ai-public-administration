@@ -137,6 +137,53 @@ def filter_inundation(polygons, cfg: dict):
     return result, counts
 
 
+def prepare_coverage(cfg: dict, cache: Path, client: requests.Session):
+    """Load the statewide DVG1 footprint; validate the layer rather than guessing a filename.
+
+    DVG1 contains several administrative levels. The coarsest polygon layer has
+    the fewest records. Its union must cover approximately the area of NRW.
+    This source is a coverage constraint, not a feature channel or hazard label.
+    """
+    import pyogrio
+    from shapely import prepare, union_all
+
+    archive = download(client, cfg["coverage_url"], cache / "DVG1.zip")
+    candidates = extract_shapes(archive, cache / "coverage_shapes")
+    layers = []
+    for path in candidates:
+        for name, geometry_type in pyogrio.list_layers(path):
+            if "Polygon" in str(geometry_type):
+                info = pyogrio.read_info(path, layer=str(name))
+                layers.append((int(info["features"]), str(name), path))
+    if not layers:
+        raise ValueError("No polygon layers in official coverage archive")
+    layers.sort(key=lambda item: (item[0], item[1], str(item[2])))
+    count, name, path = layers[0]
+    if len(layers) > 1 and layers[1][0] == count:
+        raise ValueError(f"Ambiguous coarsest DVG1 polygon layer: {layers[:2]}")
+    frame = gpd.read_file(path, layer=name)
+    if frame.crs is None:
+        raise ValueError("Coverage layer has no CRS")
+    frame = frame.to_crs("EPSG:25832")
+    valid = frame.geometry[frame.geometry.notna() & ~frame.geometry.is_empty]
+    valid = valid.map(lambda geom: geom if geom.is_valid else geom.buffer(0))
+    coverage = union_all(valid.values)
+    area_km2 = float(coverage.area / 1e6)
+    if coverage.is_empty or not coverage.is_valid or not 33000 < area_km2 < 36000:
+        raise ValueError(f"Selected DVG1 layer is not a plausible statewide NRW footprint: "
+                         f"{name}, {area_km2:.1f} km2")
+    prepare(coverage)
+    provenance = {
+        "coverage_url": cfg["coverage_url"],
+        "coverage_sha256": sha256(archive),
+        "coverage_layer": name,
+        "coverage_layer_records": count,
+        "coverage_area_km2": area_km2,
+        "coverage_license": "DL-DE Zero 2.0",
+    }
+    return coverage, provenance
+
+
 def prepare_sources(cfg: dict, cache: Path, flood_path: Path | None, layer: str | None,
                     wms_layer: str | None, inspect: bool = False):
     """Return inspected polygons, WMS client, color layer and provenance.

@@ -22,7 +22,7 @@ jobs:
         run: |
           grep -E '^(numpy|pandas|geopandas|shapely|rasterio|pyogrio|requests|Pillow|PyYAML|matplotlib)==' requirements.txt > /tmp/geo-requirements.txt
           python -m pip install -r /tmp/geo-requirements.txt
-      - name: Generate the official training-geography pilot
+      - name: Generate the coverage-constrained official training-geography pilot
         run: |
           python -m src.generate_dataset --confirm-source --pilot --out data/pilot
           python - <<'PY'

@@ -18,7 +18,7 @@ from shapely import affinity, prepare, union_all, intersection
 from shapely.geometry import Polygon, box
 
 from .common import ROOT, LABELS, load_config, sha256, write_json
-from .sources import prepare_sources, fetch_basemap
+from .sources import prepare_sources, fetch_basemap, prepare_coverage
 
 
 def overlap_ratio(proposal, flood) -> float:
@@ -78,6 +78,13 @@ def render_map(base: Image.Image, flood: np.ndarray, proposal: np.ndarray,
 
 def block_id(x: float, y: float, block: int) -> str:
     return f"{math.floor(x / block)}_{math.floor(y / block)}"
+
+
+def within_coverage(bbox: tuple, coverage, margin_m: float) -> bool:
+    """Require the complete image footprint plus a conservative coverage margin."""
+    x0, y0, x1, y1 = bbox
+    return bool(coverage.covers(box(x0-margin_m, y0-margin_m,
+                                    x1+margin_m, y1+margin_m)))
 
 
 def tile_candidates(polygons, cfg: dict) -> dict[str, list[tuple]]:
@@ -261,18 +268,23 @@ def contact_sheet(frame: pd.DataFrame, out: Path) -> None:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    ids = frame[frame.split != "challenge"].base_map_id.unique()[:6]
-    fig, axes = plt.subplots(len(ids), 3, figsize=(9, 3 * len(ids)), squeeze=False)
-    for i, base_id in enumerate(ids):
-        group = frame[frame.base_map_id == base_id].drop_duplicates("label")
-        for j, label in enumerate(range(3)):
-            row = group[group.label == label].iloc[0]
-            axes[i, j].imshow(Image.open(out / row.image))
-            axes[i, j].set_title(f"{LABELS[label]} | r={row.overlap_ratio:.2f}")
-            axes[i, j].axis("off")
-    fig.tight_layout()
-    fig.savefig(out / "contact_sheet.png", dpi=130)
-    plt.close(fig)
+    ids = frame[frame.split != "challenge"].base_map_id.unique()
+    # Provide all 30 pilot base maps for review, not only the first six.
+    # Large training datasets need only a small contact sheet.
+    pages = [ids[i:i+6] for i in range(0, len(ids), 6)] if len(ids) <= 30 else [ids[:6]]
+    for page, page_ids in enumerate(pages):
+        fig, axes = plt.subplots(len(page_ids), 3, figsize=(9, 3 * len(page_ids)), squeeze=False)
+        for i, base_id in enumerate(page_ids):
+            group = frame[frame.base_map_id == base_id].drop_duplicates("label")
+            for j, label in enumerate(range(3)):
+                row = group[group.label == label].iloc[0]
+                axes[i, j].imshow(Image.open(out / row.image))
+                axes[i, j].set_title(f"{base_id} | {LABELS[label]} | r={row.overlap_ratio:.2f}")
+                axes[i, j].axis("off")
+        fig.tight_layout()
+        filename = "contact_sheet.png" if page == 0 else f"contact_sheet_{page+1:02}.png"
+        fig.savefig(out / filename, dpi=130)
+        plt.close(fig)
 
 
 def generate(args) -> None:
@@ -338,9 +350,17 @@ def generate(args) -> None:
                 raise ValueError("Pilot manifest checksum mismatch")
             assignments = final_assignments
         provenance["final_block_assignment"] = final_assignments
+    if not args.synthetic:
+        coverage, coverage_provenance = prepare_coverage(config["sources"], cache, client)
+        provenance.update(coverage_provenance)
+        print(f"Coverage verified: {coverage_provenance}", flush=True)
+        if not args.pilot:
+            for key in ("coverage_sha256", "coverage_layer"):
+                if pilot[key] != provenance[key]:
+                    raise ValueError(f"Pilot and final coverage source differ: {key}")
     for folder in ("base", "images", "flood", "proposal", "relevance"):
         (out / folder).mkdir(parents=True, exist_ok=True)
-    records, accepted, attempted = [], Counter(), Counter()
+    records, accepted, attempted, excluded_coverage = [], Counter(), Counter(), Counter()
     for split, blocks in assignments.items():
         # Interleave blocks to avoid concentrating all samples in one location.
         queues = {b: list(grouped[b]) for b in blocks}
@@ -359,6 +379,9 @@ def generate(args) -> None:
                     bbox, flood, base = synthetic_tile(candidate, cfg["map_extent_m"], size)
                 else:
                     bbox = tuple(candidate)
+                    if not within_coverage(bbox, coverage, cfg["coverage_margin_m"]):
+                        excluded_coverage[split] += 1
+                        continue
                     window = box(*bbox)
                     # A halo larger than the maximum clearance preserves
                     # the original label semantics within the tile.
@@ -410,6 +433,16 @@ def generate(args) -> None:
                                "Inspect source and revise sampling before freezing protocol.")
     frame = pd.DataFrame(records)
     audit = audit_manifest(frame)
+    audit["attempted_tiles_by_split"] = dict(attempted)
+    audit["excluded_coverage_by_split"] = {split: excluded_coverage[split] for split in quotas}
+    if not args.synthetic:
+        audit["coverage_margin_m"] = cfg["coverage_margin_m"]
+        audit["all_tiles_within_coverage"] = all(
+            within_coverage((row.xmin, row.ymin, row.xmax, row.ymax),
+                            coverage, cfg["coverage_margin_m"])
+            for row in frame.drop_duplicates("base_map_id").itertuples())
+        if not audit["all_tiles_within_coverage"]:
+            raise ValueError("Tile coverage audit failed")
     frame.to_csv(out / "manifest.csv", index=False)
     (out / "manifest.partial.csv").unlink(missing_ok=True)
     write_json(out / "audit.json", audit)

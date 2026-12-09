@@ -52,7 +52,7 @@ Inspect the downloaded metadata and layer schema, identify the intended **polygo
 python -m src.generate_dataset --confirm-source --pilot --out data/pilot
 ```
 
-Review the pilot contact sheet, source manifest, class balance, spatial split and geometrically unambiguous labels. The optional [Official map pilot workflow](../../.github/workflows/official-map-pilot.yml) generates the same 30-map pilot and retains the data and provenance as a downloadable artifact. The pilot uses only blocks assigned to future training, never final validation or test blocks. After documenting that review, generate the full dataset with the same verified source parameters. The generator verifies the existing pilot manifest and source checksums before proceeding (use `--pilot-dir` if stored elsewhere):
+Review all pilot contact sheets (up to five PNG pages covering the 30 maps), source manifest, class balance, spatial split and geometrically unambiguous labels. Check that the coverage audit confirms every tile is inside the official DVG1 footprint with a 25 m margin. The optional [Official map pilot workflow](../../.github/workflows/official-map-pilot.yml) generates the same 30-map pilot and retains the data and provenance as a downloadable artifact. The pilot uses only blocks assigned to future training, never final validation or test blocks. After documenting that review, generate the full dataset with the same verified source parameters. The generator verifies the existing pilot manifest and source checksums before proceeding (use `--pilot-dir` if stored elsewhere):
 
 ```bash
 python -m src.generate_dataset --confirm-source --approve-pilot --out data/generated

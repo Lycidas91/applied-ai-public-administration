@@ -10,8 +10,20 @@ from shapely.geometry import box
 
 from src.common import ROOT, load_config
 from src.generate_dataset import (classify, raster_mask, render_map, tile_candidates,
-                                  assign_blocks, audit_manifest, generate, local_inundation)
+                                  assign_blocks, audit_manifest, generate, local_inundation,
+                                  within_coverage)
 from src.sources import select_color_layer, filter_inundation
+
+
+def test_tile_coverage_rejects_border_and_holes():
+    from shapely.geometry import Polygon
+    coverage = Polygon([(0, 0), (1000, 0), (1000, 1000), (0, 1000)],
+                       holes=[[(400, 400), (500, 400), (500, 500), (400, 500)]])
+    assert within_coverage((100, 100, 200, 200), coverage, 25)
+    assert not within_coverage((-5, 100, 200, 200), coverage, 0)
+    assert not within_coverage((10, 100, 200, 200), coverage, 25)
+    assert not within_coverage((350, 350, 550, 550), coverage, 25)
+    assert not within_coverage((300, 410, 390, 450), coverage, 25)
 
 
 def test_geometric_labels_and_ambiguous_boundary():
