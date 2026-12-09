@@ -1,0 +1,351 @@
+"""Create controlled raster maps and independent geometry-based labels."""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from PIL import Image, ImageDraw, ImageFilter
+from rasterio.features import rasterize
+from rasterio.transform import from_bounds
+from shapely import affinity, union_all
+from shapely.geometry import Polygon, box
+
+from .common import ROOT, LABELS, load_config, sha256, write_json
+from .sources import prepare_sources, fetch_basemap
+
+
+def overlap_ratio(proposal, flood) -> float:
+    return float(proposal.intersection(flood).area / proposal.area)
+
+
+def classify(proposal, flood, margin: float, partial_min: float) -> tuple[int, float] | None:
+    """Return unambiguous class; exclude contacts and near-boundary main cases."""
+    ratio = overlap_ratio(proposal, flood)
+    if flood.covers(proposal) and proposal.distance(flood.boundary) >= margin:
+        return 2, ratio
+    if proposal.disjoint(flood) and proposal.distance(flood) >= margin:
+        return 0, ratio
+    if partial_min <= ratio <= 1 - partial_min:
+        return 1, ratio
+    return None
+
+
+def raster_mask(geometry, bbox: tuple, size: int) -> np.ndarray:
+    return rasterize([(geometry, 1)], out_shape=(size, size),
+                     transform=from_bounds(*bbox, size, size),
+                     fill=0, dtype="uint8").astype(bool)
+
+
+def render_map(base: Image.Image, flood: np.ndarray, proposal: np.ndarray,
+               alpha: float = 0.48) -> Image.Image:
+    """All classes use identical cartographic styling; no label encoded in render."""
+    pixels = np.asarray(base.convert("RGB"), dtype=np.float32).copy()
+    pixels[flood] = (1 - alpha) * pixels[flood] + alpha * np.array([43, 149, 215])
+    # Thin red outline. Keep the interior visible to preserve overlap information.
+    mask = Image.fromarray(proposal.astype(np.uint8) * 255)
+    eroded = np.asarray(mask.filter(ImageFilter.MinFilter(5))) > 0
+    outline = proposal & ~eroded
+    pixels[outline] = [190, 33, 45]
+    return Image.fromarray(np.clip(pixels, 0, 255).astype(np.uint8))
+
+
+def block_id(x: float, y: float, block: int) -> str:
+    return f"{math.floor(x / block)}_{math.floor(y / block)}"
+
+
+def tile_candidates(polygons, cfg: dict) -> dict[str, list[tuple]]:
+    """Enumerate non-overlapping grid cells from polygon bounding boxes.
+
+    An internal guard band ensures tiles in different spatial blocks cannot touch.
+    """
+    extent, block, guard = (cfg[k] for k in ("map_extent_m", "block_size_m", "guard_m"))
+    cells = set()
+    for x0, y0, x1, y1 in polygons.bounds.itertuples(index=False, name=None):
+        for ix in range(math.floor(x0 / extent), math.floor(x1 / extent) + 1):
+            for iy in range(math.floor(y0 / extent), math.floor(y1 / extent) + 1):
+                cells.add((ix, iy))
+    grouped = {}
+    for ix, iy in sorted(cells):
+        x, y = ix * extent, iy * extent
+        if not (guard <= x % block <= block - guard - extent and
+                guard <= y % block <= block - guard - extent):
+            continue
+        grouped.setdefault(block_id(x, y, block), []).append((x, y, x + extent, y + extent))
+    return grouped
+
+
+def assign_blocks(blocks: list[str], cfg: dict, rng) -> dict[str, list[str]]:
+    """Assign whole geographic blocks before rendering or training."""
+    blocks = list(rng.permutation(sorted(blocks)))
+    if len(blocks) < 3:
+        raise ValueError("At least three spatial blocks are required")
+    train = min(len(blocks) - 2, max(1, round(len(blocks) * cfg["train_ratio"])))
+    val = min(len(blocks) - train - 1, max(1, round(len(blocks) * cfg["validation_ratio"])))
+    return {"train": blocks[:train], "val": blocks[train:train + val], "test": blocks[train + val:]}
+
+
+def matched_triplet(flood, bbox: tuple, size: int, cfg: dict, rng) -> list | None:
+    """Match shape and angle across labels; sample positions independently."""
+    x0, y0, x1, y1 = bbox
+    w, h = rng.uniform(cfg["proposal_min_m"], cfg["proposal_max_m"], 2)
+    angle = float(rng.uniform(0, 180))
+    shape = affinity.rotate(box(-w / 2, -h / 2, w / 2, h / 2), angle, origin=(0, 0))
+    pad = max(w, h) + 64
+    found = {}
+    margin = max(cfg["boundary_margin_m"], 2 * (x1 - x0) / size)
+    for _ in range(500):
+        x, y = rng.uniform([x0 + pad, y0 + pad], [x1 - pad, y1 - pad])
+        proposal = affinity.translate(shape, x, y)
+        result = classify(proposal, flood, margin, cfg["partial_min"])
+        if result is None or result[0] in found:
+            continue
+        label, ratio = result
+        found[label] = (proposal, label, ratio, w, h, angle)
+        if len(found) == 3:
+            return [found[i] for i in range(3)]
+    return None
+
+
+def challenge_cases(flood, bbox: tuple, cfg: dict, rng, count: int) -> list:
+    """Hold out geometrically partial, near-threshold examples, including raster ambiguities."""
+    x0, y0, x1, y1 = bbox
+    result = []
+    for _ in range(1200):
+        w, h = rng.uniform(cfg["proposal_min_m"], cfg["proposal_max_m"], 2)
+        angle = float(rng.uniform(0, 180))
+        pad = max(w, h) + 64
+        x, y = rng.uniform([x0 + pad, y0 + pad], [x1 - pad, y1 - pad])
+        proposal = affinity.rotate(box(x-w/2, y-h/2, x+w/2, y+h/2), angle)
+        ratio = overlap_ratio(proposal, flood)
+        if 1e-8 < ratio < cfg["partial_min"] or 1-cfg["partial_min"] < ratio < 1-1e-8:
+            result.append((proposal, 1, ratio, w, h, angle))
+            if len(result) == count:
+                break
+    return result
+
+
+def synthetic_tile(index: int, extent: int, size: int):
+    """Procedural software fixture, never official data or empirical evidence."""
+    x0, y0 = index * 30000 + 2000, 2000
+    bbox = (x0, y0, x0 + extent, y0 + extent)
+    points = [(x0 + extent * (0.46 + 0.06 * math.sin(i / 2 + index)), y0 + i * extent / 12)
+              for i in range(13)]
+    flood = Polygon(points + [(x0 + extent, y0 + extent), (x0 + extent, y0)])
+    base = Image.new("RGB", (size, size), (225, 228, 213))
+    draw = ImageDraw.Draw(base)
+    rng = np.random.default_rng(index)
+    for _ in range(24):
+        x, y = rng.integers(0, size - 12, size=2)
+        draw.rectangle((int(x), int(y), int(x+8), int(y+5)), fill=(160, 155, 145))
+    draw.line((0, size // 4, size, size * 3 // 4), fill="white", width=4)
+    return bbox, flood, base
+
+
+def save_mask(path: Path, mask: np.ndarray) -> None:
+    Image.fromarray(mask.astype(np.uint8) * 255).save(path)
+
+
+def save_tile(out: Path, base_id: str, bbox: tuple, flood, base: Image.Image,
+              triplets: list, challenge: list, split: str, block: str, cfg: dict, seed: int) -> list[dict]:
+    size = base.width
+    flood_mask = raster_mask(flood, bbox, size)
+    base_path, flood_path = f"base/{base_id}.png", f"flood/{base_id}.png"
+    base.save(out / base_path)
+    save_mask(out / flood_path, flood_mask)
+    records = []
+    for group, variants in enumerate(triplets + ([challenge] if challenge else [])):
+        is_challenge = group >= len(triplets)
+        for j, (proposal, label, ratio, w, h, angle) in enumerate(variants):
+            # IDs are deliberately label-independent; no class folders or class suffix.
+            sample_id = f"{base_id}_{group:02}_{j:02}"
+            pm = raster_mask(proposal, bbox, size)
+            rm = raster_mask(proposal.buffer(cfg["relevance_buffer_m"]), bbox, size)
+            pixel_ratio = float((pm & flood_mask).sum() / max(1, pm.sum()))
+            if not is_challenge and (not pm.any() or
+                (label == 0 and pixel_ratio != 0) or
+                (label == 2 and pixel_ratio != 1) or
+                (label == 1 and not 0 < pixel_ratio < 1)):
+                raise ValueError("Rasterization disagrees with main label; inspect pilot")
+            image_path = f"images/{sample_id}.png"
+            proposal_path, relevance_path = f"proposal/{sample_id}.png", f"relevance/{sample_id}.png"
+            render_map(base, flood_mask, pm, cfg["flood_alpha"]).save(out / image_path)
+            save_mask(out / proposal_path, pm)
+            save_mask(out / relevance_path, rm)
+            records.append({
+                "image_id": sample_id, "base_map_id": base_id, "pair_id": f"{base_id}_{group:02}",
+                "spatial_block_id": block, "split": "challenge" if is_challenge else split,
+                "label": label, "overlap_ratio": ratio, "raster_overlap": pixel_ratio,
+                "xmin": bbox[0], "ymin": bbox[1], "xmax": bbox[2], "ymax": bbox[3],
+                "proposal_wkt": proposal.wkt, "width_m": w, "height_m": h, "angle_deg": angle,
+                "proposal_x": proposal.centroid.x, "proposal_y": proposal.centroid.y,
+                "flood_fraction": float(flood_mask.mean()), "seed": seed,
+                "image": image_path, "base": base_path, "flood_mask": flood_path,
+                "proposal_mask": proposal_path, "relevance_mask": relevance_path,
+                "image_sha256": sha256(out / image_path), "base_sha256": sha256(out / base_path),
+            })
+    return records
+
+
+def audit_manifest(frame: pd.DataFrame) -> dict:
+    main = frame[frame.split != "challenge"]
+    if main.empty:
+        raise ValueError("No main samples")
+    if main.groupby("base_map_id").split.nunique().max() != 1:
+        raise ValueError("Base map leakage")
+    if main.groupby("spatial_block_id").split.nunique().max() != 1:
+        raise ValueError("Spatial block leakage")
+    if not (main.groupby(["base_map_id", "label"]).size().unstack(fill_value=0) == 2).all().all():
+        raise ValueError("Expected two variants of every class per base map")
+    if set(main.split) != {"train", "val", "test"}:
+        raise ValueError("Missing split")
+    tiles = main.drop_duplicates("base_map_id")
+    # Compare bounding boxes across splits, independent of block IDs.
+    for left in tiles.itertuples():
+        other = tiles[tiles.split != left.split]
+        overlaps = ((other.xmin < left.xmax) & (other.xmax > left.xmin) &
+                    (other.ymin < left.ymax) & (other.ymax > left.ymin))
+        if overlaps.any():
+            raise ValueError("Cross-split map overlap")
+    counts = main.groupby(["split", "label"]).size()
+    return {"main_samples": int(len(main)), "challenge_samples": int((frame.split == "challenge").sum()),
+            "base_maps": int(main.base_map_id.nunique()),
+            "blocks_by_split": main.groupby("split").spatial_block_id.nunique().to_dict(),
+            "counts": {f"{split}/{LABELS[label]}": int(n) for (split, label), n in counts.items()},
+            "means_by_class": main.groupby("label")[["width_m", "height_m", "angle_deg",
+                                                     "flood_fraction", "raster_overlap"]].mean().to_dict(),
+            "checks": ["base maps disjoint across splits", "blocks disjoint across splits",
+                       "no cross-split tile overlap", "balanced per tile"]}
+
+
+def contact_sheet(frame: pd.DataFrame, out: Path) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    ids = frame[frame.split != "challenge"].base_map_id.unique()[:6]
+    fig, axes = plt.subplots(len(ids), 3, figsize=(9, 3 * len(ids)), squeeze=False)
+    for i, base_id in enumerate(ids):
+        group = frame[frame.base_map_id == base_id].drop_duplicates("label")
+        for j, label in enumerate(range(3)):
+            row = group[group.label == label].iloc[0]
+            axes[i, j].imshow(Image.open(out / row.image))
+            axes[i, j].set_title(f"{LABELS[label]} | r={row.overlap_ratio:.2f}")
+            axes[i, j].axis("off")
+    fig.tight_layout()
+    fig.savefig(out / "contact_sheet.png", dpi=130)
+    plt.close(fig)
+
+
+def generate(args) -> None:
+    config = load_config(args.config)
+    cfg = {**config["dataset"], **config["explainability"]}
+    rng = np.random.default_rng(cfg["seed"])
+    out = args.out
+    cache = args.cache
+    if args.inspect:
+        print(json.dumps(prepare_sources(config["sources"], cache, args.flood,
+                                         args.flood_layer, args.wms_layer, inspect=True), indent=2))
+        return
+    if not args.synthetic and not args.confirm_source:
+        raise SystemExit("Inspect metadata and confirm exact source semantics with --confirm-source.")
+    if not args.synthetic and not args.pilot and not args.approve_pilot:
+        raise SystemExit("Review pilot contact sheet and audit before --approve-pilot.")
+    if out.exists():
+        raise FileExistsError(f"Refusing to overwrite {out}")
+    size = 128 if args.synthetic else cfg["image_size"]
+    count = 9 if args.synthetic else cfg["pilot_maps"] if args.pilot else cfg["base_maps"]
+    ntrain = int(count * cfg["train_ratio"])
+    nval = max(1, int(count * cfg["validation_ratio"]))
+    quotas = {"train": ntrain, "val": nval, "test": count - ntrain - nval}
+    if args.synthetic:
+        provenance = {"source_mode": "synthetic software fixture"}
+        grouped = {str(i): [i] for i in range(count)}
+        # Explicit quotas for small smoke fixture.
+        assignments = {"train": list(grouped)[:ntrain], "val": list(grouped)[ntrain:ntrain+nval],
+                       "test": list(grouped)[ntrain+nval:]}
+    else:
+        polygons, client, wms_layer, provenance = prepare_sources(
+            config["sources"], cache, args.flood, args.flood_layer, args.wms_layer)
+        grouped = tile_candidates(polygons, cfg)
+        assignments = assign_blocks(list(grouped), cfg, rng)
+    for folder in ("base", "images", "flood", "proposal", "relevance"):
+        (out / folder).mkdir(parents=True, exist_ok=True)
+    records, accepted = [], Counter()
+    for split, blocks in assignments.items():
+        # Interleave blocks to avoid concentrating all samples in one location.
+        queues = {b: list(grouped[b]) for b in blocks}
+        for queue in queues.values():
+            rng.shuffle(queue)
+        while accepted[split] < quotas[split] and any(queues.values()):
+            for block in blocks:
+                if accepted[split] >= quotas[split] or not queues[block]:
+                    continue
+                candidate = queues[block].pop()
+                if args.synthetic:
+                    bbox, flood, base = synthetic_tile(candidate, cfg["map_extent_m"], size)
+                else:
+                    bbox = tuple(candidate)
+                    window = box(*bbox)
+                    # Use full local polygons, not a clipped boundary as a semantic edge.
+                    indices = polygons.sindex.query(window, predicate="intersects")
+                    if not len(indices):
+                        continue
+                    flood = union_all(polygons.geometry.iloc[indices].values)
+                    fraction = flood.intersection(window).area / window.area
+                    if not 0.08 < fraction < 0.92:
+                        continue
+                triplets = [matched_triplet(flood, bbox, size, cfg, rng) for _ in range(2)]
+                if any(triplet is None for triplet in triplets):
+                    continue
+                # Randomize order within each triplet so the filename cannot reveal class.
+                for triplet in triplets:
+                    rng.shuffle(triplet)
+                if not args.synthetic:
+                    base = fetch_basemap(client, config["sources"]["wms_url"], wms_layer,
+                                         bbox, size, cfg["crs"])
+                challenge = challenge_cases(flood, bbox, cfg, rng, cfg["challenge_per_map"]) if split == "test" else []
+                base_id = f"map_{len({row['base_map_id'] for row in records}):05}"
+                records.extend(save_tile(out, base_id, bbox, flood, base, triplets, challenge,
+                                         split, block, cfg, cfg["seed"]))
+                accepted[split] += 1
+                print(f"{split}: {accepted[split]}/{quotas[split]}", flush=True)
+        if accepted[split] != quotas[split]:
+            raise RuntimeError(f"Insufficient eligible tiles for {split}: {accepted[split]}/{quotas[split]}. "
+                               "Inspect source and revise sampling before freezing protocol.")
+    frame = pd.DataFrame(records)
+    audit = audit_manifest(frame)
+    frame.to_csv(out / "manifest.csv", index=False)
+    write_json(out / "audit.json", audit)
+    write_json(out / "provenance.json", {**provenance, "generated_utc": datetime.now(timezone.utc).isoformat(),
+               "config": config, "image_size": size, "pilot": args.pilot,
+               "pilot_approved_by_operator": args.approve_pilot, "source_confirmed_by_operator": args.confirm_source,
+               "manifest_sha256": sha256(out / "manifest.csv"), "block_assignment": assignments})
+    contact_sheet(frame, out)
+    print(json.dumps(audit, indent=2))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=Path, default=ROOT / "config/experiment.yaml")
+    parser.add_argument("--out", type=Path, default=ROOT / "data/generated")
+    parser.add_argument("--cache", type=Path, default=ROOT / "data/raw")
+    parser.add_argument("--flood", type=Path)
+    parser.add_argument("--flood-layer")
+    parser.add_argument("--wms-layer")
+    parser.add_argument("--inspect", action="store_true")
+    parser.add_argument("--confirm-source", action="store_true")
+    parser.add_argument("--pilot", action="store_true")
+    parser.add_argument("--approve-pilot", action="store_true")
+    parser.add_argument("--synthetic", action="store_true")
+    args = parser.parse_args()
+    generate(args)
+
+
+if __name__ == "__main__":
+    main()

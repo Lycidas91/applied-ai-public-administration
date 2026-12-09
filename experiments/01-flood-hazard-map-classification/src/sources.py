@@ -1,0 +1,167 @@
+"""Retrieve and inspect official inputs; never guess the thematic layer."""
+from __future__ import annotations
+
+import io
+import xml.etree.ElementTree as ET
+import zipfile
+from pathlib import Path
+
+import geopandas as gpd
+import numpy as np
+import requests
+from PIL import Image
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
+
+from .common import sha256
+
+
+def session() -> requests.Session:
+    client = requests.Session()
+    client.headers["User-Agent"] = "AppliedAI-PublicAdministration/0.1 (research; sequential WMS requests)"
+    retry = Retry(total=3, backoff_factor=1, status_forcelist=(429, 500, 502, 503, 504))
+    client.mount("https://", HTTPAdapter(max_retries=retry))
+    return client
+
+
+def download(client: requests.Session, url: str, dest: Path) -> Path:
+    """Cache source bytes; partial downloads never become valid input."""
+    if not dest.exists():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        temporary = dest.with_suffix(dest.suffix + ".part")
+        with client.get(url, stream=True, timeout=(15, 180)) as response:
+            response.raise_for_status()
+            with temporary.open("wb") as file:
+                for chunk in response.iter_content(chunk_size=1024 * 1024):
+                    file.write(chunk)
+        if dest.suffix == ".zip" and not zipfile.is_zipfile(temporary):
+            raise ValueError(f"Expected ZIP archive: {url}")
+        temporary.replace(dest)
+    return dest
+
+
+def extract_shapes(archive: Path, folder: Path) -> list[Path]:
+    """Extract official ZIP safely and list the available shapefiles."""
+    folder.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(archive) as source:
+        for member in source.infolist():
+            target = (folder / member.filename).resolve()
+            if not target.is_relative_to(folder.resolve()):
+                raise ValueError("Unsafe ZIP path")
+        source.extractall(folder)
+    return sorted(folder.rglob("*.shp"))
+
+
+def capabilities(client: requests.Session, url: str, cache: Path) -> list[dict]:
+    """Use WMS 1.1.1 so projected BBOX uses x/y order."""
+    if not cache.exists():
+        response = client.get(url, params={"SERVICE": "WMS", "REQUEST": "GetCapabilities",
+                                          "VERSION": "1.1.1"}, timeout=(15, 90))
+        response.raise_for_status()
+        ET.fromstring(response.content)
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_bytes(response.content)
+    root = ET.fromstring(cache.read_bytes())
+    # Remove namespaces for WMS implementations using qualified elements.
+    for node in root.iter():
+        node.tag = node.tag.split("}")[-1]
+    layers = []
+    for layer in root.iter("Layer"):
+        name = layer.findtext("Name")
+        if name:
+            layers.append({"name": name, "title": layer.findtext("Title", ""),
+                           "abstract": layer.findtext("Abstract", "")})
+    if not layers:
+        raise ValueError("No named WMS layers in capabilities")
+    return layers
+
+
+def select_color_layer(layers: list[dict], requested: str | None) -> str:
+    names = {layer["name"] for layer in layers}
+    if requested:
+        if requested not in names:
+            raise ValueError(f"WMS layer not listed: {requested}")
+        return requested
+    candidates = [layer["name"] for layer in layers
+                  if "farbe" in layer["title"].lower() and "abk" in
+                  (layer["name"] + layer["title"]).lower()]
+    if len(candidates) != 1:
+        raise ValueError(f"Select the verified color layer explicitly with --wms-layer: {layers}")
+    return candidates[0]
+
+
+def fetch_basemap(client: requests.Session, url: str, layer: str, bbox: tuple,
+                  size: int, crs: str) -> Image.Image:
+    response = client.get(url, params={"SERVICE": "WMS", "VERSION": "1.1.1",
+                                      "REQUEST": "GetMap", "LAYERS": layer, "STYLES": "",
+                                      "SRS": crs, "BBOX": ",".join(map(str, bbox)),
+                                      "WIDTH": size, "HEIGHT": size, "FORMAT": "image/png",
+                                      "TRANSPARENT": "FALSE"}, timeout=(15, 90))
+    response.raise_for_status()
+    image = Image.open(io.BytesIO(response.content)).convert("RGB")
+    if image.size != (size, size):
+        raise ValueError("Unexpected WMS tile size")
+    if np.asarray(image).std() < 2:
+        raise ValueError("Blank or nearly uniform WMS tile")
+    return image
+
+
+def prepare_sources(cfg: dict, cache: Path, flood_path: Path | None, layer: str | None,
+                    wms_layer: str | None, inspect: bool = False):
+    """Return inspected polygons, WMS client, color layer and provenance.
+
+    For multiple shapefiles the operator must explicitly select the verified file.
+    Non-polygon data are rejected rather than silently converted to a hazard area.
+    """
+    import pyogrio
+
+    cache.mkdir(parents=True, exist_ok=True)
+    client = session()
+    metadata = download(client, cfg["metadata_url"], cache / "HWRM_meta.zip")
+    source = flood_path or download(client, cfg["flood_url"], cache / "HQ100.zip")
+    candidates = extract_shapes(source, cache / "shapes") if source.suffix.lower() == ".zip" else [source]
+    if not candidates:
+        raise ValueError("No shapefiles in source archive")
+    cap_file = cache / "abk_capabilities.xml"
+    layers = capabilities(client, cfg["wms_url"], cap_file)
+    schemas = []
+    for path in candidates:
+        for name, geometry_type in pyogrio.list_layers(path):
+            schemas.append({"path": str(path), "layer": str(name), "geometry_type": str(geometry_type)})
+    if inspect:
+        return {"metadata_archive": str(metadata), "archive": str(source),
+                "vector_layers": schemas, "wms_layers": layers}
+    choices = [item for item in schemas if "Polygon" in item["geometry_type"]]
+    if layer:
+        choices = [item for item in choices if item["layer"] == layer]
+    if len(choices) != 1:
+        raise ValueError(f"Expected one explicitly verified polygon layer; found {choices}. "
+                         "Use --flood with a selected polygon file and/or --flood-layer.")
+    chosen = choices[0]
+    polygons = gpd.read_file(chosen["path"], layer=chosen["layer"])
+    if polygons.crs is None:
+        raise ValueError("Missing source CRS")
+    polygons = polygons.to_crs("EPSG:25832")
+    polygons = polygons[polygons.geometry.notna() & ~polygons.geometry.is_empty].copy()
+    if not polygons.geom_type.isin(["Polygon", "MultiPolygon"]).all():
+        raise ValueError("Unexpected non-polygon geometry")
+    invalid = ~polygons.is_valid
+    if invalid.any():
+        # buffer(0) repairs polygon topology; audit number of repairs.
+        polygons.loc[invalid, "geometry"] = polygons.loc[invalid, "geometry"].buffer(0)
+    polygons = polygons[~polygons.is_empty].reset_index(drop=True)
+    if polygons.empty or not polygons.is_valid.all():
+        raise ValueError("No valid polygon data")
+    selected = select_color_layer(layers, wms_layer or cfg.get("wms_layer"))
+    # Include shapefile sidecars if a local shapefile was supplied.
+    source_files = sorted(source.parent.glob(source.stem + ".*")) if source.suffix == ".shp" else [source]
+    provenance = {
+        "source_mode": "official", "source_url": cfg["flood_url"] if not flood_path else None,
+        "source_files": {str(path): sha256(path) for path in source_files if path.is_file()},
+        "metadata_url": cfg["metadata_url"], "metadata_sha256": sha256(metadata),
+        "selected_vector_layer": chosen, "polygon_count": len(polygons),
+        "repaired_polygon_count": int(invalid.sum()),
+        "wms_url": cfg["wms_url"], "wms_layer": selected,
+        "capabilities_sha256": sha256(cap_file), "license": "DL-DE Zero 2.0 (verify exact sources)",
+    }
+    return polygons, client, selected, provenance
