@@ -37,6 +37,7 @@ python -m src.train --smoke --data data/smoke --out results/smoke
 python -m src.evaluate --data data/smoke --out results/smoke
 python -m src.explainability --data data/smoke --out results/smoke --limit 3
 python -m src.robustness --data data/smoke --out results/smoke --limit 3
+python -m src.report --data data/smoke --out results/smoke
 ```
 
 For official data, first run source inspection. The optional [Official data inspection workflow](../../.github/workflows/official-data-inspection.yml) also runs this command on a GitHub-hosted runner and retains the layer report and source metadata. It is separate from network-independent software CI:
@@ -51,7 +52,7 @@ Inspect the downloaded metadata and layer schema, identify the intended **polygo
 python -m src.generate_dataset --confirm-source --pilot --out data/pilot
 ```
 
-Review the pilot contact sheet, source manifest, class balance, spatial split and geometrically unambiguous labels. The pilot uses only blocks assigned to future training, never final validation or test blocks. After documenting that review, generate the full dataset with the same verified source parameters. The generator verifies the existing pilot manifest and source checksums before proceeding (use `--pilot-dir` if stored elsewhere):
+Review the pilot contact sheet, source manifest, class balance, spatial split and geometrically unambiguous labels. The optional [Official map pilot workflow](../../.github/workflows/official-map-pilot.yml) generates the same 30-map pilot and retains the data and provenance as a downloadable artifact. The pilot uses only blocks assigned to future training, never final validation or test blocks. After documenting that review, generate the full dataset with the same verified source parameters. The generator verifies the existing pilot manifest and source checksums before proceeding (use `--pilot-dir` if stored elsewhere):
 
 ```bash
 python -m src.generate_dataset --confirm-source --approve-pilot --out data/generated
@@ -59,6 +60,7 @@ python -m src.train
 python -m src.evaluate
 python -m src.explainability
 python -m src.robustness
+python -m src.report
 ```
 
 The generator refuses to overwrite an existing dataset. Use a new output directory for another version. Pin the source archive, cached base map tiles, manifest and configuration to reproduce a particular data release. The full pipeline is intended for local GPU execution; CI uses only a small synthetic fixture, no live data or pretrained weights.

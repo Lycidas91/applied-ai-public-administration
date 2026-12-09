@@ -39,6 +39,8 @@ jobs:
           python -m src.evaluate --data data/smoke --out results/smoke
           python -m src.explainability --data data/smoke --out results/smoke --limit 3
           python -m src.robustness --data data/smoke --out results/smoke --limit 3
+          python -m src.report --data data/smoke --out results/smoke
+          test -s results/smoke/summary.md
           test -s results/smoke/seed_42/xai/summary.json
           test -s results/smoke/seed_42/robustness/summary.json
       - name: Execute both teaching notebooks on the smoke fixture
@@ -63,6 +65,7 @@ jobs:
           name: synthetic-smoke-check
           path: |
             experiments/01-flood-hazard-map-classification/data/smoke/audit.json
+            experiments/01-flood-hazard-map-classification/results/smoke/summary.md
             experiments/01-flood-hazard-map-classification/results/smoke/**/*.json
             experiments/01-flood-hazard-map-classification/results/smoke/**/*.csv
             experiments/01-flood-hazard-map-classification/results/smoke/**/*.png
