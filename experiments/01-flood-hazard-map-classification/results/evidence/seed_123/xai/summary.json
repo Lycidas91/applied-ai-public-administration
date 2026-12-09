@@ -1,0 +1,31 @@
+{
+  "n": 900,
+  "uniform_enrichment": 1.0,
+  "zero_or_undefined_trained": 0,
+  "zero_or_undefined_random": 300,
+  "trained_enrichment_mean": 9.904464988763337,
+  "random_enrichment_mean": 1.04726734073751,
+  "paired_enrichment_difference": 7.75757557021561,
+  "mean_native_correlation": 0.13168810182617854,
+  "correct_enrichment_mean": 9.931576271499438,
+  "incorrect_enrichment_mean": 9.118237789416371,
+  "by_class": {
+    "outside": {
+      "n": 300,
+      "enrichment_mean": 8.511068196827521,
+      "random_enrichment_mean": 1.3890975401516301
+    },
+    "partial": {
+      "n": 300,
+      "enrichment_mean": 11.847341808149404,
+      "random_enrichment_mean": 1.1961846210046139
+    },
+    "inside": {
+      "n": 300,
+      "enrichment_mean": 9.35498496131308,
+      "random_enrichment_mean": 0.6942369701816412
+    }
+  },
+  "occlusion_n": 90,
+  "occlusion_mean_drop_difference": 1.5839803910521524
+}

@@ -5,9 +5,15 @@ data/*
 results/*
 !results/README.md
 !results/summary.md
+!results/evidence/
+!results/evidence/**
 !results/figures/
+!results/figures/README.md
 !results/figures/*.png
+!results/figures/*.webp
+!results/figures/*.svg
 *.pt
 *.pth
+*.npy
 .ipynb_checkpoints/
 .venv/

@@ -1,0 +1,74 @@
+{
+  "seed": 42,
+  "smoke": false,
+  "best_epoch": 21,
+  "val_macro_f1": 0.9667108893802524,
+  "device": "cuda",
+  "python": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "torch": "2.5.1+cu124",
+  "gpu": "NVIDIA GeForce RTX 4060 Ti",
+  "dataset_sha256": "c413d75f990f1a3399da8eb01baded0ed4791a8e9d44bc168036f5db4051ec97",
+  "config": {
+    "experiment": {
+      "seeds": [
+        42,
+        123,
+        2026
+      ]
+    },
+    "dataset": {
+      "seed": 42,
+      "base_maps": 1000,
+      "pilot_maps": 30,
+      "samples_per_map": 6,
+      "image_size": 512,
+      "map_extent_m": 1024,
+      "crs": "EPSG:25832",
+      "block_size_m": 20000,
+      "guard_m": 1024,
+      "train_ratio": 0.7,
+      "validation_ratio": 0.15,
+      "proposal_min_m": 60,
+      "proposal_max_m": 120,
+      "boundary_margin_m": 4,
+      "coverage_margin_m": 25,
+      "partial_min": 0.05,
+      "challenge_per_map": 2,
+      "flood_alpha": 0.48
+    },
+    "sources": {
+      "coverage_url": "https://www.opengeodata.nrw.de/produkte/geobasis/vkg/dvg/dvg1/dvg1_EPSG25832_Shape.zip",
+      "flood_url": "https://www.opengeodata.nrw.de/produkte/umwelt_klima/wasser/hochwasser/hwrm/HQ100-Ueberschwemmungsgrenzen_EPSG25832_Shape.zip",
+      "metadata_url": "https://www.opengeodata.nrw.de/produkte/umwelt_klima/wasser/hochwasser/hwrm/HWRM_meta.zip",
+      "wms_url": "https://www.wms.nrw.de/geobasis/wms_nw_abk",
+      "wms_layer": "nw_abk_col",
+      "flood_layer": "ueberflutungsgrenzen_mittlere_wahrscheinlichkeit",
+      "flood_filters": {
+        "ueberflutu": "ueberflutet (blau)",
+        "szenario": "mittlere Wahrscheinlichkeit"
+      }
+    },
+    "model": {
+      "architecture": "resnet18",
+      "pretrained": true,
+      "num_classes": 3
+    },
+    "training": {
+      "optimizer": "adam",
+      "batch_size": 16,
+      "head_epochs": 5,
+      "finetuning_epochs": 20,
+      "head_learning_rate": 0.001,
+      "finetuning_learning_rate": 0.0001,
+      "early_stopping_patience": 5
+    },
+    "explainability": {
+      "relevance_buffer_m": 64,
+      "occlusion_window": 64,
+      "occlusion_stride": 32,
+      "occlusion_limit": 90,
+      "counterfactual_limit": 100
+    }
+  }
+}
