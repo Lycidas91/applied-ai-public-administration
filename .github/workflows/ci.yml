@@ -1,0 +1,55 @@
+name: Experiment CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  flood-experiment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: experiments/01-flood-hazard-map-classification
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu
+          grep -vE '^(torch|torchvision|jupyterlab)==' requirements.txt > /tmp/ci-requirements.txt
+          python -m pip install -r /tmp/ci-requirements.txt
+          python -m pip install nbformat==5.10.4
+      - name: Unit tests and notebook structure
+        run: |
+          python -m compileall -q src tests
+          python -m pytest -q
+          python -c "import nbformat; from pathlib import Path; [nbformat.validate(nbformat.read(p, as_version=4)) for p in Path('notebooks').glob('*.ipynb')]"
+      - name: End-to-end synthetic smoke test
+        env:
+          OMP_NUM_THREADS: "2"
+          MKL_NUM_THREADS: "2"
+        run: |
+          python -m src.generate_dataset --synthetic --out data/smoke
+          python -m src.train --smoke --device cpu --data data/smoke --out results/smoke
+          python -m src.evaluate --data data/smoke --out results/smoke
+          python -m src.explainability --data data/smoke --out results/smoke --limit 3
+          python -m src.robustness --data data/smoke --out results/smoke --limit 3
+          test -s results/smoke/seed_42/xai/summary.json
+          test -s results/smoke/seed_42/robustness/summary.json
+      - name: Retain synthetic software-check artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-smoke-check
+          path: |
+            experiments/01-flood-hazard-map-classification/data/smoke/audit.json
+            experiments/01-flood-hazard-map-classification/results/smoke/**/*.json
+            experiments/01-flood-hazard-map-classification/results/smoke/**/*.csv
+            experiments/01-flood-hazard-map-classification/results/smoke/**/*.png
+          if-no-files-found: ignore
+          retention-days: 7
