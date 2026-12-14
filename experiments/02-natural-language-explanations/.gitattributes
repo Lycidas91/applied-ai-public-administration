@@ -1,0 +1,8 @@
+# The protocol records byte-level digests. Preserve them on Windows checkouts.
+/docs/*.pdf binary
+/docs/XAI_*.md -text whitespace=-blank-at-eol
+/config/*.json -text
+/data/pilot_blocks.json -text
+/results/*.json -text
+*.py text eol=lf
+*.cmd -text whitespace=cr-at-eol

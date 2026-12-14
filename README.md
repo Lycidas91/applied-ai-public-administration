@@ -7,6 +7,7 @@ A collection of reproducible, independently scoped experiments exploring practic
 | Experiment | Research question | Status |
 | --- | --- | --- |
 | [01 – Flood hazard map classification](experiments/01-flood-hazard-map-classification/) | Can a vision model identify the spatial relationship of a hypothetical proposal to a mapped HQ100 inundation area, and how informative are its explanations? | Measured results documented (3 seeds) |
+| [02 – Natural language explanations](experiments/02-natural-language-explanations/) | Can German explanations faithfully describe a frozen classifier’s decisions and help readers check how it responds to a map edit? | Technical checks in progress · Original replay pending |
 
 ### Experiment 01: key findings
 
@@ -14,7 +15,9 @@ A ResNet18 classifier trained on maps derived from official NRW geodata achieved
 
 [Read the experiment and its actual results](experiments/01-flood-hazard-map-classification/results/summary.md) · [Explore original test figures](experiments/01-flood-hazard-map-classification/results/figures/README.md)
 
-Each experiment has its own research protocol, data provenance, configuration, executable code, tests, notebooks and results. New experiments will be added when implemented.
+### Experiment 02 · From map features to words
+
+The second experiment compares two learned explanation methods with a score-only control and a fixed template. The [study protocol and technical checks](experiments/02-natural-language-explanations/README.md) distinguish faithful reporting of model behavior from accurate geographic classification. Decoder results are pending.
 
 ## Getting started
 

@@ -1,0 +1,22 @@
+# Keep images, weights, feature caches, raw reports and participant data local.
+/data/*
+!/data/README.md
+!/data/pilot_blocks.json
+/results/*
+!/results/README.md
+!/results/geography.json
+!/results/archive.json
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.npy
+*.npz
+*.parquet
+*.zip
+*.csv
+*.gz
+*.env
+*.log
+/cache/
+/local/

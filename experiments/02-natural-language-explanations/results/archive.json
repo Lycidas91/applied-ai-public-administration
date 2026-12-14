@@ -1,0 +1,31 @@
+{
+  "mode": "archive_only",
+  "local_replay_passed": false,
+  "archive": {
+    "protocol_version": "1.0",
+    "reference_commit": "ad59ee406c1dfde015409a2befd112424fbdf66c",
+    "image_model_seeds": [
+      42,
+      123,
+      2026
+    ],
+    "manifest_sha256": "c413d75f990f1a3399da8eb01baded0ed4791a8e9d44bc168036f5db4051ec97",
+    "rows": 6300,
+    "splits": {
+      "train": 4200,
+      "val": 900,
+      "test": 900,
+      "challenge": 300
+    },
+    "verified_archive_files_in_protocol": 10,
+    "planned_decoder_runs": 27,
+    "expected_local_files_by_type": {
+      "image": 6300,
+      "base": 1000,
+      "flood_mask": 1000,
+      "proposal_mask": 6300,
+      "relevance_mask": 6300
+    },
+    "expected_local_files": 20900
+  }
+}

@@ -1,0 +1,466 @@
+{
+  "titel": "Explainable AI in der Verwaltung · Teil 2",
+  "version": "1.0",
+  "datum": "2026-12-14",
+  "phase": 1,
+  "zweck": "Maschinenlesbarer Auszug des Versuchsprotokolls. Bei Unklarheiten gilt der Wortlaut der PDF-Fassung.",
+  "status": "Vorabplan. Keine öffentliche Präregistrierung und noch keine Messungen an Sprachdecodern.",
+  "dokumente_sha256": {
+    "XAI_Teil_2_Versuchsprotokoll_v1.0.pdf": "a33b4735c4d7150f420aebe3167e3f5c5a95f55602289852b78fe684484b33f0",
+    "XAI_Teil_2_Versuchsprotokoll_v1.0.md": "b68fd6a84ae9318034325c10e377de997957987ccb346a8e67d8d2242910a548"
+  },
+  "quellen_teil_1": {
+    "repository": "https://github.com/Lycidas91/applied-ai-public-administration",
+    "ordner": "experiments/01-flood-hazard-map-classification",
+    "dokumentations_commit": "ad59ee406c1dfde015409a2befd112424fbdf66c",
+    "training_commit": null,
+    "gewichte_sha256_laut_archiv": {
+      "42": "7ac2e65f0ddbbcf2dc780a29b51421c794f5f77c27d30462cd81621a610aa616",
+      "123": "28b6f80dd5cd12739099be61839cbd46716c91055dcd60d4a81451e456693b25",
+      "2026": "5c59ba3dc4c54e961d20ce1c722e441732ce2d1b36fe205cc4cc2689ce8e40aa"
+    },
+    "manifest_entpackt_sha256": "c413d75f990f1a3399da8eb01baded0ed4791a8e9d44bc168036f5db4051ec97",
+    "gepruefte_archivdateien_sha256": {
+      "results/evidence/seed_42/challenge_predictions.csv": "71f6abff260171a92d14b2f6dfdfaea29da5322491bf641a91b2a497dff6f347",
+      "results/evidence/seed_42/predictions.csv": "8959b827e09f22988d32a2effd0a67f617a230227c6e81d61c7e1ca41b991117",
+      "results/evidence/seed_42/robustness/counterfactuals.csv": "e3c3d790e12b9e3123de6a88aa66a436e80d8c38b66d6cd86b717e87edab7103",
+      "results/evidence/seed_123/challenge_predictions.csv": "6339670874654c1c0d550b73aa587208dd48ea6ee5dbc15d2e3af2874f168ae6",
+      "results/evidence/seed_123/predictions.csv": "64153c7bf442d76e94b031ed2e060d8de48b2d8d986155ec1f3c5113c1d04dd9",
+      "results/evidence/seed_123/robustness/counterfactuals.csv": "487d12292f375fdd9a783ab83b679fb9048cf4fcab1c1f2c8189a436a8d38adb",
+      "results/evidence/seed_2026/challenge_predictions.csv": "ba1615fe3d5612935904c6f9abe7220ca5baa496d11910cd3cbcd3e83fe7c161",
+      "results/evidence/seed_2026/predictions.csv": "e8a348f92d6ffbc63bdd1ae96f7056a215e5029de4d15293838434c07a49d97e",
+      "results/evidence/seed_2026/robustness/counterfactuals.csv": "1f03b3edc9dd7583bc44167385b34cf8c790cf3d04d1701b9066cd3789f43f47",
+      "results/evidence/dataset/manifest.csv.gz": "7eb974e63ad6076b5062883b02b5552bd5b99560ab9ff923aacaa7e0b9941f0b"
+    }
+  },
+  "befunde_teil_1": {
+    "aufteilung": {
+      "train": {
+        "bilder": 4200,
+        "karten": 700,
+        "bloecke_belegt": 58,
+        "bloecke_zugewiesen": 82,
+        "bloecke_frei": 24
+      },
+      "val": {
+        "bilder": 900,
+        "karten": 150,
+        "bloecke_belegt": 17,
+        "bloecke_zugewiesen": 18,
+        "bloecke_frei": 1
+      },
+      "test": {
+        "bilder": 900,
+        "karten": 150,
+        "bloecke_belegt": 13,
+        "bloecke_zugewiesen": 17,
+        "bloecke_frei": 4
+      },
+      "challenge": {
+        "bilder": 300,
+        "karten": 150,
+        "bloecke_belegt": 13
+      }
+    },
+    "eingriffe": {
+      "background": {
+        "wechsel": 0,
+        "vergleiche": 900,
+        "wechsel_je_bildmodell": [
+          0,
+          0,
+          0
+        ]
+      },
+      "move_proposal": {
+        "wechsel": 889,
+        "vergleiche": 900,
+        "wechsel_je_bildmodell": [
+          296,
+          297,
+          296
+        ]
+      },
+      "style_alpha": {
+        "wechsel": 81,
+        "vergleiche": 900,
+        "wechsel_je_bildmodell": [
+          21,
+          32,
+          28
+        ]
+      }
+    },
+    "reihenfolge_bildmodelle": [
+      42,
+      123,
+      2026
+    ],
+    "regel_wechsel_nur_bei_versetzen": {
+      "richtig": 2608,
+      "gesamt": 2700,
+      "verpasste_farbwechsel": 81
+    },
+    "farbaenderung": {
+      "bildpaare": 300,
+      "grundkarten": 100,
+      "bloecke": 12,
+      "vorher_alle_richtig": 290,
+      "davon_nachher_uneinig": 42,
+      "grundkarten_mit_dieser_uneinigkeit": 38,
+      "richtig_zu_falsch": 79,
+      "falsch_zu_richtig": 2
+    },
+    "grenzfaelle": {
+      "teilueberlappung_erhalten": {
+        "bilder": 278,
+        "richtig": 393,
+        "bewertungen": 834
+      },
+      "teilueberlappung_verloren": {
+        "bilder": 22,
+        "richtig": 8,
+        "bewertungen": 66
+      }
+    }
+  },
+  "plan_teil_2": {
+    "bildmodelle": {
+      "architektur": "ResNet-18",
+      "seeds": [
+        42,
+        123,
+        2026
+      ],
+      "eingefroren": true,
+      "klassen": [
+        "außerhalb",
+        "teilweise",
+        "innerhalb"
+      ],
+      "raster_chw": [
+        512,
+        16,
+        16
+      ],
+      "eingabebild_chw": [
+        3,
+        512,
+        512
+      ]
+    },
+    "methoden": {
+      "A": "Letztes Merkmalsraster und Logits",
+      "S": "Identische Architektur mit Nullraster und Logits",
+      "B": "Berechnete Felder an Sprachdecoder",
+      "C": "Dieselben Felder an feste Vorlage"
+    },
+    "referenz": {
+      "einzelbild": [
+        "sieger",
+        "zweite_klasse",
+        "beitragsquadrant"
+      ],
+      "paar": [
+        "eingriff",
+        "vorher",
+        "nachher",
+        "wechselstatus"
+      ],
+      "quadranten": [
+        "oben links",
+        "oben rechts",
+        "unten links",
+        "unten rechts",
+        "nicht eindeutig"
+      ],
+      "minimum_relatives_gefaelle": 0.05,
+      "eindeutigkeit_zusaetzlich": "T > 0 und größte Quadrantensumme > 0",
+      "sensitivitaetsschwellen": [
+        0.02,
+        0.1
+      ],
+      "atol": 0.0001,
+      "rtol": 1e-05
+    },
+    "stichprobe": {
+      "wahl_vor_inferenz": true,
+      "erster_vorrang": "G",
+      "G": {
+        "neue_bloecke_min": 12,
+        "grundkarten": 100,
+        "max_karten_je_block": 9,
+        "pilot_bloecke_ausschliessen": true,
+        "ohne_pilotmanifest_ausgeschlossene_zuweisung": "train",
+        "zusatzraster_verschiebung_m": [
+          512,
+          512
+        ]
+      },
+      "R": {
+        "bekannte_testkarten_max": 150,
+        "bloecke_max": 13,
+        "nur_hinweis": true,
+        "bedingung": "G erfüllt die Anforderungen nicht"
+      },
+      "mindestzahl_karten": 100,
+      "mindestzahl_bloecke": 12,
+      "gruppen_je_karte": 2,
+      "originale_je_karte": 6,
+      "paare_je_karte_pro_eingriff": 6,
+      "niemals_G_und_R_zusammenfassen": true
+    },
+    "kartenerzeugung": {
+      "epsg": 25832,
+      "block_m": 20000,
+      "kartenbreite_m": 1024,
+      "schutzrand_m": 1024,
+      "deckung_nrw_m": 25,
+      "flutanteil_offenes_intervall": [
+        0.08,
+        0.92
+      ],
+      "rechteckseiten_m": [
+        60,
+        120
+      ],
+      "abstand_m_min": 4,
+      "teilweise_anteil_geschlossen": [
+        0.05,
+        0.95
+      ],
+      "max_aufrufe_pro_gruppe": 50,
+      "max_positionen_pro_aufruf": 500,
+      "alpha": [
+        0.48,
+        0.36
+      ],
+      "hintergrund_quadrat_px": 42,
+      "hintergrund_rgb": [
+        174,
+        170,
+        161
+      ],
+      "puffer_m": 64
+    },
+    "decoder": {
+      "verfahren_mit_training": [
+        "A",
+        "S",
+        "B"
+      ],
+      "starts": [
+        17,
+        43,
+        101
+      ],
+      "anzahl_laeufe": 27,
+      "ebenen": 2,
+      "koepfe": 4,
+      "breite": 128,
+      "feedforward": 512,
+      "dropout": 0.1,
+      "aktivierung": "ReLU",
+      "optimierer": "AdamW",
+      "lernrate": 0.0003,
+      "betas": [
+        0.9,
+        0.999
+      ],
+      "epsilon": 1e-08,
+      "gewichtszerfall": 0.01,
+      "gradientennorm_max": 1.0,
+      "batchgroesse_effektiv": 32,
+      "auftraege_pro_format_je_batch": 8,
+      "satzmuster_je_berichtstyp": 4,
+      "epochen_max": 30,
+      "geduld": 5,
+      "auswahl": "Kleinster mittlerer Validierungsverlust, frühester Gleichstand",
+      "ausgabe": "Greedy",
+      "max_token_inkl_ende": 64
+    },
+    "auswertung": {
+      "hauptmass": "Alle Pflichtfelder korrekt, keine Zusatzbehauptung, kein Widerspruch, gültiger Abschluss. Je Bericht 0 oder 1.",
+      "hierarchie": [
+        "decoderstart",
+        "bildmodell",
+        "bild",
+        "grundkarte",
+        "block"
+      ],
+      "vergleich": {
+        "H1": [
+          "A",
+          "S"
+        ],
+        "H2": [
+          "B",
+          "A"
+        ]
+      },
+      "H1_ort": {
+        "min_verschiedene_bilder": 100,
+        "min_bloecke": 8,
+        "mittlerer_vorteil_strikt_ueber": 0
+      },
+      "blockvorteil_strikt_ueber": 0.05,
+      "mittlerer_vorteil_strikt_ueber": 0.05,
+      "jedes_weglassen_eines_blocks_strikt_ueber": 0,
+      "einseitiges_alpha_je_vergleich": 0.025,
+      "null_erfolgswahrscheinlichkeit": 0.5,
+      "grenzen": [
+        {
+          "bloecke": 12,
+          "erfolge_mindestens": 10,
+          "p_an_der_grenze": 0.019287109,
+          "sensitivitaet_bei_0_8": 0.558345748
+        },
+        {
+          "bloecke": 13,
+          "erfolge_mindestens": 11,
+          "p_an_der_grenze": 0.011230469,
+          "sensitivitaet_bei_0_8": 0.50165218
+        },
+        {
+          "bloecke": 14,
+          "erfolge_mindestens": 12,
+          "p_an_der_grenze": 0.006469727,
+          "sensitivitaet_bei_0_8": 0.448050988
+        },
+        {
+          "bloecke": 15,
+          "erfolge_mindestens": 12,
+          "p_an_der_grenze": 0.017578125,
+          "sensitivitaet_bei_0_8": 0.648162105
+        },
+        {
+          "bloecke": 16,
+          "erfolge_mindestens": 13,
+          "p_an_der_grenze": 0.010635376,
+          "sensitivitaet_bei_0_8": 0.598134326
+        },
+        {
+          "bloecke": 17,
+          "erfolge_mindestens": 13,
+          "p_an_der_grenze": 0.024520874,
+          "sensitivitaet_bei_0_8": 0.758223219
+        },
+        {
+          "bloecke": 18,
+          "erfolge_mindestens": 14,
+          "p_an_der_grenze": 0.015441895,
+          "sensitivitaet_bei_0_8": 0.716353816
+        },
+        {
+          "bloecke": 19,
+          "erfolge_mindestens": 15,
+          "p_an_der_grenze": 0.009605408,
+          "sensitivitaet_bei_0_8": 0.673288144
+        },
+        {
+          "bloecke": 20,
+          "erfolge_mindestens": 15,
+          "p_an_der_grenze": 0.020694733,
+          "sensitivitaet_bei_0_8": 0.804207785
+        },
+        {
+          "bloecke": 21,
+          "erfolge_mindestens": 16,
+          "p_an_der_grenze": 0.013301849,
+          "sensitivitaet_bei_0_8": 0.769295881
+        },
+        {
+          "bloecke": 22,
+          "erfolge_mindestens": 17,
+          "p_an_der_grenze": 0.00845027,
+          "sensitivitaet_bei_0_8": 0.732638382
+        },
+        {
+          "bloecke": 23,
+          "erfolge_mindestens": 17,
+          "p_an_der_grenze": 0.017344832,
+          "sensitivitaet_bei_0_8": 0.840167047
+        },
+        {
+          "bloecke": 24,
+          "erfolge_mindestens": 18,
+          "p_an_der_grenze": 0.011327922,
+          "sensitivitaet_bei_0_8": 0.811071055
+        },
+        {
+          "bloecke": 25,
+          "erfolge_mindestens": 18,
+          "p_an_der_grenze": 0.021642625,
+          "sensitivitaet_bei_0_8": 0.890877204
+        },
+        {
+          "bloecke": 26,
+          "erfolge_mindestens": 19,
+          "p_an_der_grenze": 0.014479637,
+          "sensitivitaet_bei_0_8": 0.868708829
+        },
+        {
+          "bloecke": 27,
+          "erfolge_mindestens": 20,
+          "p_an_der_grenze": 0.009578645,
+          "sensitivitaet_bei_0_8": 0.844440293
+        },
+        {
+          "bloecke": 28,
+          "erfolge_mindestens": 20,
+          "p_an_der_grenze": 0.017849069,
+          "sensitivitaet_bei_0_8": 0.909965341
+        },
+        {
+          "bloecke": 29,
+          "erfolge_mindestens": 21,
+          "p_an_der_grenze": 0.012059772,
+          "sensitivitaet_bei_0_8": 0.891618328
+        }
+      ],
+      "bootstrap_wiederholungen": 10000,
+      "intervall_quantile": [
+        0.025,
+        0.975
+      ],
+      "abdecktest_px": 256,
+      "audit_je_verfahren_je_typ": 30,
+      "audit_warnschwelle_strikt_ueber": 0.05,
+      "unabhaengige_pruefende": 2
+    },
+    "H3_pilot": {
+      "optional": true,
+      "vergleich": [
+        "B",
+        "C"
+      ],
+      "personen": 24,
+      "versionen": 2,
+      "faelle_pro_person": 12,
+      "wechsel_je_bildmodell": 2,
+      "stabil_je_bildmodell": 2,
+      "decoderstart": 17,
+      "sekunden_pro_aufgabe": 60,
+      "vorteil_mindestens": 0.05,
+      "untergrenze_strikt_ueber": 0,
+      "bootstrap_wiederholungen": 10000,
+      "ohne_test": "nicht untersucht"
+    },
+    "zufall": {
+      "schluessel": 20261214,
+      "hash": "SHA-256",
+      "generator": "PCG64",
+      "bootstrap_bloecke": 81426,
+      "bootstrap_leser": 81427,
+      "zuteilung_leser": 81428
+    },
+    "noch_offen": {
+      "hauptstichprobe": null,
+      "lokal_gepruefte_gewichte": null,
+      "auswerter_version": null,
+      "ergebnis_H1": null,
+      "ergebnis_H2": null,
+      "ergebnis_H3": null
+    }
+  }
+}

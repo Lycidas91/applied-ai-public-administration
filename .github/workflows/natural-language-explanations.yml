@@ -1,0 +1,47 @@
+name: Experiment 02 checks
+on:
+  push:
+    paths:
+      - 'experiments/02-natural-language-explanations/**'
+      - 'experiments/01-flood-hazard-map-classification/results/evidence/**'
+      - '.github/workflows/natural-language-explanations.yml'
+  pull_request:
+    paths:
+      - 'experiments/02-natural-language-explanations/**'
+      - 'experiments/01-flood-hazard-map-classification/results/evidence/**'
+      - '.github/workflows/natural-language-explanations.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  archive-and-synthetic-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: experiments/02-natural-language-explanations
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify the protocol and the reference archive
+        run: python -m src.preflight --archive-only
+      - name: Install CPU dependencies for synthetic tests
+        run: |
+          python -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.txt
+      - name: Run unit tests including a synthetic ResNet pass
+        run: python -m unittest discover -s tests -v
+      - name: Execute the archive notebook
+        run: |
+          python -m pip install nbformat==5.10.4 nbclient==0.10.2 ipykernel==6.29.5
+          python - <<'PY'
+          import nbformat
+          from nbclient import NotebookClient
+          book = nbformat.read("notebooks/01_archive_checks.ipynb", as_version=4)
+          nbformat.validate(book)
+          NotebookClient(book, kernel_name="python3", timeout=120).execute()
+          PY
